@@ -1,5 +1,9 @@
 (() => {
   const html = document.documentElement;
+  // Reserve space for the toolbar and preview controls before the deferred
+  // script runs. If it fails to load, fall back to the static navigation.
+  html.classList.add("loading");
+  document.addEventListener("DOMContentLoaded", () => html.classList.remove("loading"));
   const languages = [...document.querySelectorAll("[hreflang]")]
     .map(link => link.hreflang)
     .filter(code => code !== "x-default");

@@ -1,5 +1,5 @@
 {
-  "meta_title": "JetMan — 原生 Rust + GPUI HTTP 封包除錯與檢查工具",
+  "meta_title": "JetMan | 原生 Rust + GPUI HTTP 封包除錯與檢查工具",
   "meta_description": "以 Rust 與 GPUI 打造的 GPU 加速專業 HTTP/2、HTTPS、WSS、SSE、GraphQL、gRPC 與 MCP 除錯代理工具，原生支援 Apple Silicon、Windows 與 Linux。",
   "nav_primary": "主導覽",
   "nav_features": "核心特色",
@@ -11,138 +11,146 @@
   "theme_system": "跟隨系統",
   "theme_light": "淺色",
   "theme_dark": "深色",
-  "hero_badge": "開源專案 · 原生 Rust & GPUI · 完整支援 Apple Silicon",
-  "hero_title": "以原生 GPU 效能，透視每一條網路流量。",
-  "hero_subtitle": "JetMan 是一款以 Rust 與 GPUI 打造的專業 HTTP/2、HTTPS、WebSocket、SSE、GraphQL 與 gRPC 除錯代理工具，結合 Proxyman 的質感與 Charles 的完整功能，告別 Electron 肥大負擔。",
+  "skip_content": "跳至主要內容",
+  "menu_label": "開啟或關閉導覽選單",
+  "back_top": "回到頂端",
+  "hero_badge": "開源 HTTP 除錯工具",
+  "hero_title": "看清每一筆\n網路請求。",
+  "hero_subtitle": "用 JetMan 擷取 HTTP 流量、檢查 WebSocket 訊框，編輯並重送請求。原生支援 macOS、Windows 和 Linux。",
   "hero_cta_primary": "取得 JetMan",
-  "hero_cta_sub": "macOS arm64 · Intel · Windows · Linux",
-  "hero_cta_secondary": "瀏覽 GitHub 專案",
-  "preview_switch_label": "介面實拍截圖",
-  "preview_zoom_label": "放大檢視截圖",
+  "hero_cta_secondary": "GitHub",
+  "pause_motion": "暫停動畫",
+  "play_motion": "播放動畫",
+  "preview_title": "介面預覽",
+  "preview_fit": "符合視窗大小",
+  "preview_actual": "檢視原始尺寸",
+  "preview_switch_label": "選擇介面截圖",
+  "preview_zoom_label": "放大截圖",
+  "preview_error": "無法載入截圖，請再次選取這個分頁以重試。",
+  "preview_prev": "上一張截圖",
+  "preview_next": "下一張截圖",
   "dialog_close": "關閉預覽",
   "shots": [
     {
       "id": "traffic",
-      "label": "流量與檢查器",
-      "caption": "依通訊協定、狀態、方法和網域篩選流量，支援多欄排序，可在 JSON 或表格檢視中查看回應。"
+      "label": "流量擷取",
+      "caption": "依通訊協定、狀態、請求方法和主機名稱篩選流量，以 JSON 或表格檢視回應。"
     },
     {
       "id": "compose",
-      "label": "請求建構器",
-      "caption": "與即時流量無縫銜接，匯入 cURL 直接編輯重送，並內建 Pretty / Table / Raw / Hex 回應檢查與併發壓力重放。"
+      "label": "建立請求",
+      "caption": "選取已擷取的請求或匯入 cURL 指令，修改標頭或本文後重新傳送。"
     },
     {
       "id": "rules",
-      "label": "程式碼化規則引擎",
-      "caption": "透過可版本控制的 rules.jetman.toml 驅動 Map Local、Map Remote、正規改寫、標頭注入、限速與即時斷點，完整記錄修改前後 Diff。"
+      "label": "規則",
+      "caption": "在 rules.jetman.toml 定義改寫規則，比對各項規則套用前後的請求內容。"
     },
     {
       "id": "mobile",
-      "label": "行動裝置與憑證",
-      "caption": "區網掃碼快速安裝 Apple .mobileconfig 與 Android .crt 根憑證，一次信任即可解密實機 HTTPS、WSS 與 SSE 流量。"
+      "label": "行動裝置",
+      "caption": "手機連上同一個區域網路後，掃描 QR Code 下載 iOS 描述檔或 Android 根憑證。"
     },
     {
       "id": "settings",
-      "label": "HeroUI 主題與設定",
-      "caption": "內建 9 套 HeroUI 設計主題、原生視窗毛玻璃、左右/上下雙欄自由調整、弱網模擬、HTTP/SOCKS5 上游代理鏈及 5 種語言即時切換。"
+      "label": "設定",
+      "caption": "將檢查器移到右側或下方、模擬低速網路，或設定上游代理伺服器。"
     }
   ],
-  "stack_pills": [
-    "Rust + GPUI (120fps)",
-    "HTTP/2 & TLS 1.3 解密",
-    "WSS · SSE · GraphQL · gRPC",
-    "Apple Silicon (arm64)",
-    "TOML 程式碼化規則",
-    "內建本地 AI MCP 服務"
-  ],
-  "features_title": "為嚴肅開發環境打造的專業除錯工作台。",
-  "features_subtitle": "後端、行動端與 AI 開發者日常必備功能，全部編譯為輕量高效的原生執行檔。",
+  "features_title": "從擷取流量到找出問題",
+  "timing_title": "請求耗時範例",
+  "timing_download": "下載",
+  "features_subtitle": "找出回應緩慢的原因、重現錯誤，並比對不同版本的 API。",
   "features": [
     {
-      "title": "HTTP/2、WSS、SSE 與 AI 串流解析",
-      "desc": "完整支援 ALPN HTTP/2 MITM、WebSocket 雙向訊框時間軸，以及 OpenAI / Anthropic / Gemini SSE 串流組裝與 TTFT 延遲指標。"
+      "title": "即時流量分析",
+      "desc": "追蹤 HTTP/2 請求與 WebSocket 訊框，查看 AI 串流回應中的工具呼叫與首個 Token 的等待時間。"
     },
     {
-      "title": "零 OOM 串流記憶體保護",
-      "desc": "大於 8MB 的媒體下載與二進位負載自動改以有界預覽直通轉發，高併發大流量場景下絕不拖慢系統。"
+      "title": "大檔案串流傳輸",
+      "desc": "以串流方式轉送大型二進位回應，記憶體中只保留部分內容供預覽。"
     },
     {
-      "title": "深度協定與負載自動解碼",
-      "desc": "自動解析 JWT 權杖與過期狀態、GraphQL 查詢與變數、無須 .proto 的 gRPC/Protobuf 結構、Query/Cookie/Multipart 表格與圖片預覽。"
+      "title": "資料解碼",
+      "desc": "檢查 JWT 到期時間和 GraphQL 變數，無須 .proto 檔即可解析 gRPC 訊息中的 Protobuf 欄位。"
     },
     {
-      "title": "即時斷點、Map Local 與併發重放",
-      "desc": "隨時暫停並編輯請求與回應，一鍵建立本地 Mock，支援 HTTP/SOCKS5 上游鏈與 P50/P95/Max 壓力重放。"
+      "title": "中斷點與重送",
+      "desc": "暫停並修改請求、用本機檔案模擬回應，或平行重送請求來測量 P95 延遲。"
     },
     {
-      "title": "iOS / Android 實機一鍵憑證佈署",
-      "desc": "內建區網入口網站，掃碼即安裝 365 天規範葉子憑證，並內建 SSL Pinning 網域繞過清單，保護憑證綁定應用程式正常連線。"
+      "title": "行動裝置流量",
+      "desc": "檢查信任 JetMan 根憑證的 App 流量。使用憑證綁定的網域可排除在 TLS 解密範圍外。"
     },
     {
-      "title": "工作階段封存與 Schema 漂移比對",
-      "desc": "支援 .jman 工作階段匯入匯出與 HAR 1.2 互通，一鍵複製 cURL / JS fetch() / Python requests，自動偵測 JSON 結構漂移。"
+      "title": "工作階段比對",
+      "desc": "儲存 .jman 工作階段、匯入或匯出 HAR 檔，與基準回應比對以找出 JSON 結構的變化。"
     }
   ],
-  "workflow_title": "零全域干擾，精準鎖定目標終端。",
-  "workflow_subtitle": "支援單一終端機精準攔截，同時與 JetClash 等代理軟體無縫串接，異常中止時自動還原系統代理設定。",
-  "workflow_link": "閱讀定向攔截指南 →",
+  "workflow_title": "只擷取目前終端機的流量",
+  "workflow_subtitle": "讓指定終端機的請求經過 JetMan，無須變更系統代理設定。",
+  "workflow_link": "查看指定終端機擷取指南",
+  "workflow_command": "複製範例請求",
+  "copied": "已複製",
+  "copy_failed": "複製失敗，請手動複製指令。",
+  "workflow_url": "https://github.com/ultimatevegance/jetman#targeted-shell-capture",
   "workflow_steps": [
-    "從工具列複製 shell 環境變數，僅讓當前終端的 curl、Node.js、Python、Go 或 Rust 流量經由 127.0.0.1:8888 並自動信任根憑證。",
-    "在多欄排序表格中即時檢視 HTTP/2 瀑布耗時、JWT、GraphQL、gRPC 訊框以及可折疊 JSON / Table 回應。",
-    "一鍵設定即時斷點、建立 Map Local 模擬回應，或儲存基準工作階段自動追蹤 API 回歸與 Schema 漂移。"
+    "點選 JetMan 工具列的終端機圖示，複製目前 Shell 的代理設定指令。",
+    "在目標終端機貼上並執行設定指令，再送出範例請求。",
+    "在 JetMan 選取該筆請求，查看狀態碼、耗時與回應本文。"
   ],
-  "download_title": "安裝 JetMan",
-  "download_subtitle": "從原始碼建置即可體驗最新功能。正式版本的安裝套件和 SHA256 校驗碼會公布在 GitHub Releases。",
-  "build_source": "查看原始碼建置指南 →",
+  "download_title": "取得 JetMan",
+  "download_subtitle": "目前請從原始碼建置。安裝套件與 SHA256 檢查碼將在 GitHub Releases 公布。",
+  "build_source": "從原始碼建置",
   "build_source_url": "https://github.com/ultimatevegance/jetman/blob/main/README.zh-CN.md#从源码构建",
   "downloads": [
     {
       "platform": "macOS (Apple Silicon)",
-      "detail": "原生 Metal GPU 加速 · M1 / M2 / M3 / M4 (.dmg & .app.tar.gz)",
+      "detail": "Metal · .dmg / .app.tar.gz",
       "arch": "arm64",
       "action": "查看版本",
       "href": "https://github.com/ultimatevegance/jetman/releases"
     },
     {
       "platform": "macOS (Intel)",
-      "detail": "原生 macOS x86_64 封裝 (.dmg & .app.tar.gz)",
+      "detail": "Metal · .dmg / .app.tar.gz",
       "arch": "x86_64",
       "action": "查看版本",
       "href": "https://github.com/ultimatevegance/jetman/releases"
     },
     {
       "platform": "Windows",
-      "detail": "DirectX GPU 加速桌面執行檔 (.zip)",
+      "detail": "DirectX · .zip",
       "arch": "x86_64",
       "action": "查看版本",
       "href": "https://github.com/ultimatevegance/jetman/releases"
     },
     {
       "platform": "Linux",
-      "detail": "Vulkan / Wayland & X11 桌面封裝 (.tar.gz)",
+      "detail": "Wayland / X11 · .tar.gz",
       "arch": "x86_64",
       "action": "查看版本",
       "href": "https://github.com/ultimatevegance/jetman/releases"
     }
   ],
   "faq_title": "常見問題",
-  "faq_subtitle": "為開發者日常環境打造的相容與安全設計。",
+  "faq_subtitle": "了解代理伺服器設定、手機憑證安裝與分享資料前的注意事項。",
   "faqs": [
     {
-      "q": "JetMan 能與 JetClash 或其他代理工具同時運作嗎？",
-      "a": "可以。啟用 macOS 系統代理時，JetMan 會自動備份現有代理並串接為 HTTP 或 SOCKS5 上游代理，結束或異常重啟時自動還原原始網路設定。"
+      "q": "可以沿用現有的代理伺服器或 VPN 嗎？",
+      "a": "可將 HTTP 或 SOCKS5 代理伺服器設為上游。使用 macOS 時，JetMan 可沿用 JetClash 等工具設定的系統代理。能否搭配 VPN 使用則取決於路由設定。"
     },
     {
-      "q": "實機 iOS 與 Android 的 HTTPS / WSS / SSE 憑證設定是否方便？",
-      "a": "開啟「行動裝置與憑證」頁面並啟用區網連線，手機掃碼即可下載 iOS .mobileconfig 或 Android .crt 根憑證，一次信任即可解密 HTTPS、WSS 與 SSE 流量。"
+      "q": "如何檢查 iOS 或 Android 的 HTTPS 流量？",
+      "a": "在 JetMan 允許區域網路連線。手機連上同一個網路後，掃描 QR Code，安裝並信任根憑證，再將 Wi-Fi 代理伺服器設為 JetMan。使用憑證綁定的 App 可能會拒絕連線。"
     },
     {
-      "q": "匯出 HAR / cURL 或啟用 MCP 是否會外洩憑證或 Token？",
-      "a": "不會。敏感資料去識別化預設開啟，所有匯出格式與僅限本機連線的 MCP 服務都會自動遮蔽 Authorization、Cookie、Set-Cookie 與 API Key。"
+      "q": "匯出資料或使用 MCP 時會遮蔽哪些資訊？",
+      "a": "匯出 HAR、複製 cURL 指令或使用本機 MCP 服務時，JetMan 預設會遮蔽 Authorization、Cookie 等標頭的值。分享前仍需檢查網址與本文是否含有敏感資訊。"
     },
     {
-      "q": "為何選擇 Rust + GPUI 而非 Electron？",
-      "a": "真實除錯場景常累積數千筆請求與大型 JSON/SSE 串流。GPUI 透過原生 GPU 算繪與虛擬化清單，提供極速 120fps 滾動體驗與極低記憶體佔用。"
+      "q": "為什麼選用 Rust 和 GPUI？",
+      "a": "JetMan 以 Rust 處理代理流量並解析通訊協定。GPUI 透過 GPU 繪製介面，只需繪製請求清單中看得見的列。"
     }
   ],
   "footer_copy": "JetMan · 以 Rust 與 GPUI 打造的開源專業 HTTP 除錯與檢查工具。",

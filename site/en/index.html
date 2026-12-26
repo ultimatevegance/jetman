@@ -3,11 +3,13 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width,initial-scale=1">
-  <title>JetMan — Native Rust HTTP Debugger &amp; Inspector</title>
-  <meta name="description" content="GPU-accelerated HTTP/2, HTTPS, WSS, SSE, GraphQL, gRPC &amp; MCP debugging proxy crafted in Rust and GPUI. Native Apple Silicon, Windows, and Linux.">
-  <meta property="og:title" content="JetMan — Native Rust HTTP Debugger &amp; Inspector">
-  <meta property="og:description" content="GPU-accelerated HTTP/2, HTTPS, WSS, SSE, GraphQL, gRPC &amp; MCP debugging proxy crafted in Rust and GPUI. Native Apple Silicon, Windows, and Linux.">
+  <meta name="color-scheme" content="light dark">
+  <title>JetMan | Native Rust HTTP Debugger &amp; Inspector</title>
+  <meta name="description" content="GPU-accelerated HTTP/2, HTTPS, WSS, SSE, GraphQL, gRPC &amp; MCP debugging proxy built with Rust and GPUI. Native support for macOS, Apple Silicon, Windows and Linux.">
+  <meta property="og:title" content="JetMan | Native Rust HTTP Debugger &amp; Inspector">
+  <meta property="og:description" content="GPU-accelerated HTTP/2, HTTPS, WSS, SSE, GraphQL, gRPC &amp; MCP debugging proxy built with Rust and GPUI. Native support for macOS, Apple Silicon, Windows and Linux.">
   <meta property="og:type" content="website">
+  <meta property="og:url" content="https://ultimatevegance.github.io/jetman/en/">
   <meta property="og:image" content="https://ultimatevegance.github.io/jetman/assets/shots/traffic-dark-en.png">
   <link rel="icon" type="image/png" href="../assets/jetman.png">
   <link rel="canonical" href="https://ultimatevegance.github.io/jetman/en/">
@@ -17,172 +19,224 @@
   <link rel="alternate" hreflang="ja" href="https://ultimatevegance.github.io/jetman/ja/">
   <link rel="alternate" hreflang="ko" href="https://ultimatevegance.github.io/jetman/ko/">
   <link rel="alternate" hreflang="x-default" href="https://ultimatevegance.github.io/jetman/en/">
-  <link rel="stylesheet" href="../assets/site.css">
-  <script src="../assets/preferences.js"></script>
+  <link rel="preload" href="../assets/manrope-latin.woff2" as="font" type="font/woff2" crossorigin>
+  <script src="../assets/preferences.js?v=d19df3f11d96"></script>
+  <link rel="stylesheet" href="../assets/site.css?v=967bc1fc1887">
+  <script src="../assets/site.js?v=18981b2c7f59" defer></script>
 </head>
-<body>
-  <header>
-    <a class="brand" href="../en/">
-      <img src="../assets/jetman.png" width="32" height="32" alt="JetMan">
-      <span>JetMan</span>
-    </a>
-    <nav aria-label="Main navigation">
-      <a href="#features">Features</a>
-      <a href="#workflow">Workflow</a>
-      <a href="#download">Download</a>
-      <a href="#faq">FAQ</a>
-      <a href="https://github.com/ultimatevegance/jetman" target="_blank" rel="noopener">GitHub</a>
-    </nav>
-    <div class="tools">
-      <label class="language" aria-label="Language">
-        <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M3 12h18M12 3a14 14 0 0 1 0 18M12 3a14 14 0 0 0 0 18"/></svg>
-        <span>English</span>
-        <select id="language" aria-label="Language">
-          <option value="en">English</option>
+<body id="top">
+  <a class="skip" href="#content">Skip to content</a>
+  <header class="masthead">
+    <div class="wrap bar">
+      <a class="brand" href="../en/">
+        <img src="../assets/jetman.png" width="38" height="38" alt="">
+        JetMan
+      </a>
+      <nav id="navigation" aria-label="Main navigation">
+        <a href="#features">Features</a>
+        <a href="#workflow">Workflow</a>
+        <a href="#download">Download</a>
+        <a href="#faq">FAQ</a>
+        <a href="https://github.com/ultimatevegance/jetman" target="_blank" rel="noopener">GitHub <svg class="icon" aria-hidden="true"><use href="../assets/icons.svg#arrow-up-right"></use></svg></a>
+      </nav>
+      <div class="tools">
+        <label class="language" title="Language">
+          <svg class="icon" aria-hidden="true"><use href="../assets/icons.svg#globe"></use></svg><span>English</span><svg class="icon" aria-hidden="true"><use href="../assets/icons.svg#caret-down"></use></svg>
+          <select id="language" aria-label="Language" autocomplete="off">
+            <option value="en">English</option>
           <option value="zh-CN">简体中文</option>
           <option value="zh-TW">繁體中文</option>
           <option value="ja">日本語</option>
           <option value="ko">한국어</option>
-        </select>
-      </label>
-      <label class="theme" aria-label="Theme">
-        <svg viewBox="0 0 24 24" aria-hidden="true">
-          <g class="system"><rect x="3" y="4" width="18" height="12" rx="2"/><path d="M8 20h8M12 16v4"/></g>
-          <g class="light"><circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2M4.9 4.9l1.4 1.4M17.7 17.7l1.4 1.4M2 12h2M20 12h2M4.9 19.1l1.4-1.4M17.7 6.3l1.4-1.4"/></g>
-          <g class="dark"><path d="M21 12.8A9 9 0 1 1 11.2 3a7 7 0 0 0 9.8 9.8z"/></g>
-        </svg>
-        <select id="theme" aria-label="Theme">
-          <option value="system">System</option>
-          <option value="light">Light</option>
-          <option value="dark">Dark</option>
-        </select>
-      </label>
+          </select>
+        </label>
+        <label class="theme" title="Theme">
+          <svg class="icon" aria-hidden="true"><use href="../assets/icons.svg#desktop"></use></svg><svg class="icon" aria-hidden="true"><use href="../assets/icons.svg#sun"></use></svg><svg class="icon" aria-hidden="true"><use href="../assets/icons.svg#moon-stars"></use></svg>
+          <select id="theme" aria-label="Theme" autocomplete="off">
+            <option value="system">System</option>
+            <option value="light">Light</option>
+            <option value="dark">Dark</option>
+          </select>
+        </label>
+        <button class="menu-toggle" type="button" aria-label="Toggle navigation" aria-expanded="false" aria-controls="navigation">
+          <svg class="icon" aria-hidden="true"><use href="../assets/icons.svg#list"></use></svg><svg class="icon" aria-hidden="true"><use href="../assets/icons.svg#x"></use></svg>
+        </button>
+      </div>
     </div>
   </header>
 
-  <main>
+  <main id="content">
     <div class="hero">
-      <a class="release" href="https://github.com/ultimatevegance/jetman/releases" target="_blank" rel="noopener">
-        <span class="release-dot" aria-hidden="true"></span>
-        <span>Open Source · Native Rust &amp; GPUI · Apple Silicon Ready</span>
-      </a>
-      <h1>Inspect every packet at native GPU speed.</h1>
-      <p>JetMan is a native Rust + GPUI HTTP/2, HTTPS, WebSocket, SSE, GraphQL, and gRPC debugging proxy built for developers who want Proxyman polish and Charles power with zero Electron bloat.</p>
-      <div class="actions">
-        <a class="primary" href="#download">
-          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3v12m0 0 4-4m-4 4-4-4M4 17v2a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-2"/></svg>
-          <span>
-            Get JetMan
-            <small>macOS arm64 · Intel · Windows · Linux</small>
-          </span>
-        </a>
-        <a class="secondary" href="https://github.com/ultimatevegance/jetman" target="_blank" rel="noopener">
-          View on GitHub
-        </a>
+      <div class="wrap hero-inner">
+        <div class="intro">
+          <p class="kicker"><span class="spectrum" aria-hidden="true"></span>Open-source HTTP debugger</p>
+          <h1>See inside
+every request.</h1>
+          <p class="lede">Capture HTTP traffic, inspect WebSocket frames and replay edited requests in a native app for macOS, Windows and Linux.</p>
+          <div class="actions">
+            <a class="button primary" href="#download"><svg class="icon" aria-hidden="true"><use href="../assets/icons.svg#download-simple"></use></svg>Get JetMan</a>
+            <a class="button secondary" href="https://github.com/ultimatevegance/jetman" target="_blank" rel="noopener">
+              <svg class="icon" aria-hidden="true"><use href="../assets/icons.svg#github-logo"></use></svg>GitHub
+            </a>
+          </div>
+        </div>
+        <div class="optics" aria-hidden="true">
+          <div class="dial"></div>
+          <div class="reflection"></div>
+          <div class="float">
+            <div class="prism">
+              <i class="facets"></i>
+              <i class="beam incident"></i>
+              <i class="flare"></i>
+              <i class="beam inner green"></i>
+              <i class="beam inner blue"></i>
+              <i class="beam inner violet"></i>
+              <i class="beam exit green"></i>
+              <i class="beam exit blue"></i>
+              <i class="beam exit violet"></i>
+              <i class="burst"></i>
+            </div>
+          </div>
+          <div class="lens"></div>
+        </div>
+        <button type="button" class="motion icon-button" data-pause="Pause animation" data-play="Play animation"
+                aria-label="Pause animation" title="Pause animation">
+          <svg class="icon" aria-hidden="true"><use href="../assets/icons.svg#pause"></use></svg><svg class="icon" aria-hidden="true"><use href="../assets/icons.svg#play"></use></svg>
+        </button>
       </div>
     </div>
 
-    <div class="preview">
-      <div class="switch" role="group" aria-label="Product screenshots">
-        <button type="button" data-shot="traffic" data-caption="Filter traffic by protocol, status, method, and host. Sort by multiple columns and inspect responses in JSON or table view." aria-pressed="true">Traffic &amp; Inspector</button>
-        <button type="button" data-shot="compose" data-caption="Edit, replay, and import cURL requests right beside live captured traffic, with full Pretty / Table / Raw / Hex response inspection and concurrent Repeat Advanced load testing." aria-pressed="false">Compose</button>
-        <button type="button" data-shot="rules" data-caption="Git-friendly rules.jetman.toml powers Map Local, Map Remote, Regex Body Rewrites, Header Injection, Throttling, and live interactive Breakpoints with full Before → After mutation traces." aria-pressed="false">Rules-as-Code</button>
-        <button type="button" data-shot="mobile" data-caption="One-tap QR onboarding serves Apple .mobileconfig profiles and Android .crt certificates over Wi-Fi, decrypting HTTPS, WSS, and SSE streams on real iOS and Android devices." aria-pressed="false">Mobile &amp; CA</button>
-        <button type="button" data-shot="settings" data-caption="Nine HeroUI design themes, translucent glass blur, side-by-side or bottom inspector layouts, network conditioning profiles, SOCKS5/HTTP upstream chaining, and instant 5-language switching." aria-pressed="false">HeroUI Themes</button>
+    <section id="preview" class="wrap preview" aria-label="Inside JetMan" data-language="en">
+      <div class="preview-bar">
+        <div class="switch" role="group" aria-label="Product screenshots">
+          <button type="button" data-shot="traffic" data-caption="Filter by protocol, status, method and host. Inspect the response as JSON or a table." title="Traffic" aria-pressed="true"><svg class="icon" aria-hidden="true"><use href="../assets/icons.svg#broadcast"></use></svg><span>Traffic</span></button>
+            <button type="button" data-shot="compose" data-caption="Start with a captured request or import a cURL command. Edit the headers or body and send it again." title="Compose" aria-pressed="false"><svg class="icon" aria-hidden="true"><use href="../assets/icons.svg#paper-plane-tilt"></use></svg><span>Compose</span></button>
+            <button type="button" data-shot="rules" data-caption="Define rewrites in rules.jetman.toml and compare the request before and after each change." title="Rules" aria-pressed="false"><svg class="icon" aria-hidden="true"><use href="../assets/icons.svg#git-branch"></use></svg><span>Rules</span></button>
+            <button type="button" data-shot="mobile" data-caption="Scan the QR code on your local network to download the iOS profile or Android CA certificate." title="Mobile" aria-pressed="false"><svg class="icon" aria-hidden="true"><use href="../assets/icons.svg#device-mobile"></use></svg><span>Mobile</span></button>
+            <button type="button" data-shot="settings" data-caption="Move the inspector to the side or bottom, simulate a slow connection or configure an upstream proxy." title="Settings" aria-pressed="false"><svg class="icon" aria-hidden="true"><use href="../assets/icons.svg#gear-six"></use></svg><span>Settings</span></button>
+        </div>
+        <button type="button" class="zoom icon-button" title="Enlarge screenshot" aria-label="Enlarge screenshot" aria-disabled="true">
+          <svg class="icon" aria-hidden="true"><use href="../assets/icons.svg#arrows-out"></use></svg>
+        </button>
       </div>
-      <button type="button" class="frame" aria-label="Zoom screenshot" disabled>
-        <picture>
-          <source srcset="../assets/shots/traffic-light-en.png" media="(prefers-color-scheme: light)">
-          <img src="../assets/shots/traffic-dark-en.png" alt="JetMan">
-        </picture>
-        <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5M11 8v6M8 11h6"/></svg>
-      </button>
-      <p class="shot-caption">Filter traffic by protocol, status, method, and host. Sort by multiple columns and inspect responses in JSON or table view.</p>
-      <div class="stack">
-        <span class="pill">Rust + GPUI (120fps)</span>
-        <span class="pill">HTTP/2 &amp; TLS 1.3 MITM</span>
-        <span class="pill">WSS · SSE · GraphQL · gRPC</span>
-        <span class="pill">Apple Silicon (arm64)</span>
-        <span class="pill">Rules-as-Code TOML</span>
-        <span class="pill">Built-in AI MCP Server</span>
-      </div>
-    </div>
+      <figure>
+        <div class="rim">
+          <button type="button" class="frame" aria-label="Enlarge screenshot" aria-describedby="caption" aria-disabled="true">
+            <noscript>
+              <picture>
+                <source srcset="../assets/shots/traffic-dark-en.png" media="(prefers-color-scheme: dark)">
+                <img src="../assets/shots/traffic-light-en.png" alt="JetMan · Traffic">
+              </picture>
+            </noscript>
+          </button>
+        </div>
+        <figcaption id="caption" aria-live="polite" aria-atomic="true" data-error="Screenshot failed to load. Select this tab again to retry.">Filter by protocol, status, method and host. Inspect the response as JSON or a table.</figcaption>
+      </figure>
+    </section>
 
-    <section id="features">
-      <div class="section-head">
-        <h2>Built for serious production debugging.</h2>
-        <p>Everything modern backend, mobile, and AI engineers reach for daily — compiled to a tiny native binary with predictable memory.</p>
+    <section id="features" class="wrap block features">
+      <div class="feature-intro">
+        <h2>Debug live traffic.</h2>
+        <p class="subhead">Trace a slow response, reproduce a failure or check what changed between API versions.</p>
+        <figure class="trace">
+          <figcaption>Sample request timing<strong>92 ms</strong></figcaption>
+          <div class="request"><code>GET</code><code>/v1/orders/48210</code><span>200</span></div>
+          <dl>
+            <div style="--start:0.00000;--span:0.03370"><dt>DNS</dt><dd>3.1 ms</dd></div>
+            <div style="--start:0.03370;--span:0.15761"><dt>TCP</dt><dd>14.5 ms</dd></div>
+            <div style="--start:0.19130;--span:0.23913"><dt>TLS</dt><dd>22 ms</dd></div>
+            <div style="--start:0.43043;--span:0.52500"><dt>TTFB</dt><dd>48.3 ms</dd></div>
+            <div style="--start:0.95543;--span:0.04457"><dt>Download</dt><dd>4.1 ms</dd></div>
+          </dl>
+        </figure>
       </div>
-      <div class="feature-grid">
-        <article class="feature-card"><div class="feature-icon"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 2 2 7l10 5 10-5-10-5zM2 17l10 5 10-5M2 12l10 5 10-5"/></svg></div><h3>HTTP/2, WSS, SSE &amp; AI Streams</h3><p>Full ALPN HTTP/2 MITM proxy, live WebSocket frame timeline, and automatic OpenAI, Anthropic, and Gemini SSE token &amp; tool-call reassembly with TTFT metrics.</p></article>
-        <article class="feature-card"><div class="feature-icon"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"/></svg></div><h3>Zero-OOM Streaming Engine</h3><p>Large media downloads and binary payloads (&gt;8 MB) stream straight through with bounded memory previews so gigabyte transfers never stall your desktop.</p></article>
-        <article class="feature-card"><div class="feature-icon"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M13 2 3 14h9l-1 8 10-12h-9l1-8z"/></svg></div><h3>Deep Protocol Decoders</h3><p>Automatic JWT claims &amp; expiry cards, GraphQL query/variable parsing, schema-less gRPC/Protobuf wire decoding, Query/Cookie/Multipart tables, and inline image previews.</p></article>
-        <article class="feature-card"><div class="feature-icon"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="4" width="18" height="16" rx="2"/><path d="M7 9h10M7 13h6M7 17h8"/></svg></div><h3>Breakpoints, Map Local &amp; Load Replay</h3><p>Pause and live-edit in-flight requests or responses, mock endpoints from disk or inline JSON, chain SOCKS5/HTTP upstreams, and benchmark endpoints with P50/P95/Max percentiles.</p></article>
-        <article class="feature-card"><div class="feature-icon"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="6" y="2" width="12" height="20" rx="2"/><path d="M12 18h.01"/></svg></div><h3>Real iOS &amp; Android Onboarding</h3><p>Built-in LAN portal serves 365-day Apple/Android-compliant Root CA profiles via QR code, plus SSL Pinning bypass lists so cert-pinned apps never break.</p></article>
-        <article class="feature-card"><div class="feature-icon"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="3"/><path d="M12 2v3M12 19v3M4.9 4.9l2.1 2.1M17 17l2.1 2.1M2 12h3M19 12h3M4.9 19.1 7 17M17 7l2.1-2.1"/></svg></div><h3>Session Portability &amp; Schema Diff</h3><p>Save and share .jman archives, import/export HAR 1.2, copy as cURL / JS fetch() / Python requests, and diff baselines to catch recursive JSON schema drift.</p></article>
+      <ul class="capabilities">
+        <li><svg class="icon" aria-hidden="true"><use href="../assets/icons.svg#wave-sine"></use></svg><div><h3>Live streams</h3><p>Follow HTTP/2 requests and WebSocket frames. For AI responses over SSE, inspect tool calls and measure time to first token.</p></div></li>
+          <li><svg class="icon" aria-hidden="true"><use href="../assets/icons.svg#hard-drives"></use></svg><div><h3>Large transfers</h3><p>JetMan streams large binary responses through the proxy and keeps a limited preview in memory.</p></div></li>
+          <li><svg class="icon" aria-hidden="true"><use href="../assets/icons.svg#brackets-curly"></use></svg><div><h3>Payload decoding</h3><p>Check JWT expiry, inspect GraphQL variables and read Protobuf fields in gRPC messages without a .proto file.</p></div></li>
+          <li><svg class="icon" aria-hidden="true"><use href="../assets/icons.svg#clock-counter-clockwise"></use></svg><div><h3>Breakpoints and replay</h3><p>Pause a request to edit it, serve a mock response from disk or replay requests in parallel to measure P95 latency.</p></div></li>
+          <li><svg class="icon" aria-hidden="true"><use href="../assets/icons.svg#device-mobile"></use></svg><div><h3>Mobile HTTPS</h3><p>Inspect iOS and Android traffic from apps that trust JetMan’s CA. Exclude hosts that use certificate pinning from TLS interception.</p></div></li>
+          <li><svg class="icon" aria-hidden="true"><use href="../assets/icons.svg#git-diff"></use></svg><div><h3>Session comparison</h3><p>Save .jman sessions, exchange HAR files and compare responses against a baseline to spot changes in JSON structure.</p></div></li>
+      </ul>
+    </section>
+
+    <section id="workflow" class="workflow block">
+      <div class="wrap">
+        <h2>Capture one shell session.</h2>
+        <p class="subhead">Route requests from one terminal through JetMan without changing your system proxy.</p>
+        <ol>
+          <li>Click the terminal icon in JetMan’s toolbar to copy the proxy settings for your shell.</li>
+          <li>Paste and run the snippet in that shell, then send the example request.</li>
+          <li>Select the request in JetMan to check the status, timing and response body.</li>
+        </ol>
+        <div class="shell">
+          <div class="command">
+            <svg class="icon" aria-hidden="true"><use href="../assets/icons.svg#terminal"></use></svg>
+            <code><b>curl</b> -i https://example.com/</code>
+            <button type="button" class="copy icon-button" aria-label="Copy example request" title="Copy example request">
+              <svg class="icon" aria-hidden="true"><use href="../assets/icons.svg#copy"></use></svg><svg class="icon" aria-hidden="true"><use href="../assets/icons.svg#check"></use></svg>
+            </button>
+            <span class="feedback" role="status" data-success="Copied" data-failure="Copy failed. Copy the command manually."></span>
+          </div>
+          <a class="text-link" href="https://github.com/ultimatevegance/jetman#targeted-shell-capture" target="_blank" rel="noopener">Read the targeted capture guide<svg class="icon" aria-hidden="true"><use href="../assets/icons.svg#arrow-up-right"></use></svg></a>
+        </div>
       </div>
     </section>
 
-    <section id="workflow">
+    <section id="download" class="wrap block download">
       <div>
-        <h2>Zero global noise. Instant targeted capture.</h2>
-        <p>Capture a single terminal session or coexist smoothly with Clash/VPN proxies via automatic upstream chaining and panic-safe OS proxy restore.</p>
-        <a href="https://github.com/ultimatevegance/jetman#targeted-shell-capture" target="_blank" rel="noopener">Read Targeted Capture guide →</a>
+        <h2>Get JetMan</h2>
+        <p class="subhead">Build from source today. Prebuilt packages and SHA256 checksums will appear on GitHub Releases when available.</p>
+        <a class="button primary" href="https://github.com/ultimatevegance/jetman#build-from-source" target="_blank" rel="noopener"><svg class="icon" aria-hidden="true"><use href="../assets/icons.svg#code"></use></svg>Build from source</a>
       </div>
-      <ol>
-        <li>Copy the shell environment snippet from JetMan&#x27;s toolbar to route only that terminal (curl, Node.js, Python, Go, Rust) through 127.0.0.1:8888 with automatic Root CA trust.</li>
-        <li>Inspect live HTTP/2 timing waterfalls, decoded JWTs, GraphQL operations, gRPC frames, and foldable JSON/Table bodies in real time.</li>
-        <li>Attach a live Breakpoint, generate a Map Local mock in one click, or save a baseline to detect API regressions and schema drift automatically.</li>
-      </ol>
+      <ul class="platforms">
+        <li><a href="https://github.com/ultimatevegance/jetman/releases" target="_blank" rel="noopener"><svg class="icon" aria-hidden="true"><use href="../assets/icons.svg#apple-logo"></use></svg><span><strong>macOS (Apple Silicon)</strong><small>Metal · .dmg / .app.tar.gz</small></span><code>arm64</code><span class="release">Releases<svg class="icon" aria-hidden="true"><use href="../assets/icons.svg#arrow-up-right"></use></svg></span></a></li>
+          <li><a href="https://github.com/ultimatevegance/jetman/releases" target="_blank" rel="noopener"><svg class="icon" aria-hidden="true"><use href="../assets/icons.svg#apple-logo"></use></svg><span><strong>macOS (Intel)</strong><small>Metal · .dmg / .app.tar.gz</small></span><code>x86_64</code><span class="release">Releases<svg class="icon" aria-hidden="true"><use href="../assets/icons.svg#arrow-up-right"></use></svg></span></a></li>
+          <li><a href="https://github.com/ultimatevegance/jetman/releases" target="_blank" rel="noopener"><svg class="icon" aria-hidden="true"><use href="../assets/icons.svg#windows-logo"></use></svg><span><strong>Windows</strong><small>DirectX · .zip</small></span><code>x86_64</code><span class="release">Releases<svg class="icon" aria-hidden="true"><use href="../assets/icons.svg#arrow-up-right"></use></svg></span></a></li>
+          <li><a href="https://github.com/ultimatevegance/jetman/releases" target="_blank" rel="noopener"><svg class="icon" aria-hidden="true"><use href="../assets/icons.svg#linux-logo"></use></svg><span><strong>Linux</strong><small>Wayland / X11 · .tar.gz</small></span><code>x86_64</code><span class="release">Releases<svg class="icon" aria-hidden="true"><use href="../assets/icons.svg#arrow-up-right"></use></svg></span></a></li>
+      </ul>
     </section>
 
-    <section id="download">
-      <div>
-        <h2>Install JetMan</h2>
-        <p>Build from source to try the latest changes. Packages and SHA256 checksums for tagged versions appear on GitHub Releases.</p>
-        <a href="https://github.com/ultimatevegance/jetman#build-from-source" target="_blank" rel="noopener">Build from source →</a>
-      </div>
-      <div>
-        <div class="row"><strong>macOS (Apple Silicon)<small>Native Metal GPU binary · M1 / M2 / M3 / M4 (.dmg &amp; .app.tar.gz)</small></strong><span>arm64</span><a href="https://github.com/ultimatevegance/jetman/releases" target="_blank" rel="noopener">Releases</a></div>
-        <div class="row"><strong>macOS (Intel)<small>Native macOS x86_64 bundle (.dmg &amp; .app.tar.gz)</small></strong><span>x86_64</span><a href="https://github.com/ultimatevegance/jetman/releases" target="_blank" rel="noopener">Releases</a></div>
-        <div class="row"><strong>Windows<small>DirectX GPU-accelerated desktop binary (.zip)</small></strong><span>x86_64</span><a href="https://github.com/ultimatevegance/jetman/releases" target="_blank" rel="noopener">Releases</a></div>
-        <div class="row"><strong>Linux<small>Vulkan / Wayland &amp; X11 desktop tarball (.tar.gz)</small></strong><span>x86_64</span><a href="https://github.com/ultimatevegance/jetman/releases" target="_blank" rel="noopener">Releases</a></div>
-      </div>
-    </section>
-
-    <section id="faq">
-      <div>
-        <h2>Questions &amp; answers</h2>
-        <p>Designed to stay fast, transparent, and safe on developer machines.</p>
-      </div>
-      <div>
-        <details><summary>Can JetMan run alongside JetClash or other VPN/proxy tools?</summary><p>Yes. When you toggle System Proxy on macOS, JetMan snapshots your existing proxy (such as JetClash on 127.0.0.1:7890) and chains it as an HTTP or SOCKS5 upstream automatically — and restores your original settings on quit or crash recovery.</p></details>
-        <details><summary>Does HTTPS decryption work on real iOS and Android devices?</summary><p>Yes. Open Mobile &amp; CA, enable Allow LAN Connections, and scan the QR code from your phone. JetMan serves an iOS .mobileconfig profile and Android .crt certificate over LAN and dynamically signs 365-day leaf certificates with full SAN support.</p></details>
-        <details><summary>Are credentials or API keys leaked when exporting or using MCP?</summary><p>No. Secret redaction is enabled by default across cURL, JS fetch(), Python requests, HAR 1.2 exports, and the loopback-only local MCP server, masking Authorization, Cookie, Set-Cookie, and API key headers automatically.</p></details>
-        <details><summary>Why Rust and GPUI instead of Electron?</summary><p>HTTP debugging sessions frequently accumulate thousands of requests and multi-megabyte JSON/SSE payloads. GPUI renders directly on the GPU via Metal, DirectX, or Vulkan with uniform list virtualization, giving instant 120fps scrolling at a fraction of Electron&#x27;s RAM.</p></details>
+    <section id="faq" class="wrap block faq">
+      <h2>Frequently asked questions</h2>
+      <p class="subhead">Proxy setup, device certificates and what to check before sharing a capture.</p>
+      <div class="answers">
+        <details><summary>Can I keep my proxy or VPN?<svg class="icon" aria-hidden="true"><use href="../assets/icons.svg#plus"></use></svg></summary><p>You can configure an HTTP or SOCKS5 proxy upstream of JetMan. On macOS, JetMan can reuse an existing system proxy such as JetClash. VPN routing depends on your configuration.</p></details>
+          <details><summary>How do I inspect HTTPS on iOS or Android?<svg class="icon" aria-hidden="true"><use href="../assets/icons.svg#plus"></use></svg></summary><p>Allow LAN connections in JetMan. On the same network, scan the QR code, install and trust the CA, then set JetMan as your Wi-Fi proxy. Apps that pin certificates may reject the connection.</p></details>
+          <details><summary>What do exports and MCP redact?<svg class="icon" aria-hidden="true"><use href="../assets/icons.svg#plus"></use></svg></summary><p>By default, HAR exports, copied cURL commands and the local MCP server mask headers such as Authorization and Cookie. Check URLs and bodies for secrets before sharing.</p></details>
+          <details><summary>Why Rust and GPUI?<svg class="icon" aria-hidden="true"><use href="../assets/icons.svg#plus"></use></svg></summary><p>Rust handles proxy traffic and protocol decoding. GPUI uses the GPU to draw the interface and renders only the visible rows of long request lists.</p></details>
       </div>
     </section>
   </main>
 
-  <dialog aria-label="Zoom screenshot">
-    <button type="button" aria-label="Close preview" onclick="this.closest('dialog').close()">&times;</button>
-    <div>
-      <picture>
-        <img src="../assets/shots/traffic-dark-en.png" alt="JetMan">
-      </picture>
-    </div>
-  </dialog>
-
   <footer>
-    <span>JetMan · Open-source HTTP Debugger &amp; Inspector crafted in Rust &amp; GPUI.</span>
-    <div class="footer-links">
-      <a href="https://github.com/ultimatevegance/jetman" target="_blank" rel="noopener">GitHub</a>
-      <a href="https://github.com/ultimatevegance/jetman/releases" target="_blank" rel="noopener">Releases</a>
-      <a href="https://github.com/ultimatevegance/jetman/issues" target="_blank" rel="noopener">Issues</a>
-      <a href="https://github.com/ultimatevegance/jetman/blob/main/LICENSE" target="_blank" rel="noopener">GPL-3.0-only license</a>
+    <div class="wrap">
+      <div class="signature">
+        <img src="../assets/jetman.png" alt="" width="32" height="32">
+        <span>JetMan · Open-source HTTP Debugger &amp; Inspector crafted in Rust &amp; GPUI.</span>
+      </div>
+      <div class="footer-links">
+        <a href="https://github.com/ultimatevegance/jetman" target="_blank" rel="noopener">GitHub</a>
+        <a href="https://github.com/ultimatevegance/jetman/releases" target="_blank" rel="noopener">Releases</a>
+        <a href="https://github.com/ultimatevegance/jetman/issues" target="_blank" rel="noopener">Issues</a>
+        <a href="https://github.com/ultimatevegance/jetman/blob/main/LICENSE" target="_blank" rel="noopener">GPL-3.0-only license</a>
+      </div>
+      <a class="icon-button" href="#top" aria-label="Back to top" title="Back to top"><svg class="icon" aria-hidden="true"><use href="../assets/icons.svg#arrow-up"></use></svg></a>
     </div>
   </footer>
 
-  <script src="../assets/site.js"></script>
+  <dialog aria-label="Enlarge screenshot">
+    <div class="viewer">
+      <div class="controls">
+        <button type="button" class="prev icon-button" aria-label="Previous screenshot" title="Previous screenshot"><svg class="icon" aria-hidden="true"><use href="../assets/icons.svg#arrow-left"></use></svg></button>
+        <button type="button" class="next icon-button" aria-label="Next screenshot" title="Next screenshot"><svg class="icon" aria-hidden="true"><use href="../assets/icons.svg#arrow-right"></use></svg></button>
+        <span role="status"></span>
+        <button type="button" class="size icon-button" data-fit="Fit screenshot to window" data-actual="View at actual size"
+                aria-label="View at actual size" title="View at actual size"><svg class="icon" aria-hidden="true"><use href="../assets/icons.svg#arrows-out"></use></svg><svg class="icon" aria-hidden="true"><use href="../assets/icons.svg#arrows-in"></use></svg></button>
+        <button type="button" class="close icon-button" aria-label="Close preview" title="Close preview" autofocus><svg class="icon" aria-hidden="true"><use href="../assets/icons.svg#x"></use></svg></button>
+      </div>
+      <div class="canvas" role="region" aria-label="Inside JetMan" tabindex="0"></div>
+    </div>
+  </dialog>
 </body>
 </html>

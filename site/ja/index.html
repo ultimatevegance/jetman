@@ -3,11 +3,13 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width,initial-scale=1">
-  <title>JetMan — ネイティブ Rust + GPUI HTTP デバッガー＆インスペクター</title>
+  <meta name="color-scheme" content="light dark">
+  <title>JetMan | ネイティブ Rust + GPUI HTTP デバッガー＆インスペクター</title>
   <meta name="description" content="Rust と GPUI で構築された GPU アクセラレーション対応の HTTP/2・HTTPS・WSS・SSE・GraphQL・gRPC・MCP プロキシデバッガー。Apple Silicon・Windows・Linux 対応。">
-  <meta property="og:title" content="JetMan — ネイティブ Rust + GPUI HTTP デバッガー＆インスペクター">
+  <meta property="og:title" content="JetMan | ネイティブ Rust + GPUI HTTP デバッガー＆インスペクター">
   <meta property="og:description" content="Rust と GPUI で構築された GPU アクセラレーション対応の HTTP/2・HTTPS・WSS・SSE・GraphQL・gRPC・MCP プロキシデバッガー。Apple Silicon・Windows・Linux 対応。">
   <meta property="og:type" content="website">
+  <meta property="og:url" content="https://ultimatevegance.github.io/jetman/ja/">
   <meta property="og:image" content="https://ultimatevegance.github.io/jetman/assets/shots/traffic-dark-en.png">
   <link rel="icon" type="image/png" href="../assets/jetman.png">
   <link rel="canonical" href="https://ultimatevegance.github.io/jetman/ja/">
@@ -17,172 +19,224 @@
   <link rel="alternate" hreflang="ja" href="https://ultimatevegance.github.io/jetman/ja/">
   <link rel="alternate" hreflang="ko" href="https://ultimatevegance.github.io/jetman/ko/">
   <link rel="alternate" hreflang="x-default" href="https://ultimatevegance.github.io/jetman/en/">
-  <link rel="stylesheet" href="../assets/site.css">
-  <script src="../assets/preferences.js"></script>
+  <link rel="preload" href="../assets/manrope-latin.woff2" as="font" type="font/woff2" crossorigin>
+  <script src="../assets/preferences.js?v=d19df3f11d96"></script>
+  <link rel="stylesheet" href="../assets/site.css?v=967bc1fc1887">
+  <script src="../assets/site.js?v=18981b2c7f59" defer></script>
 </head>
-<body>
-  <header>
-    <a class="brand" href="../ja/">
-      <img src="../assets/jetman.png" width="32" height="32" alt="JetMan">
-      <span>JetMan</span>
-    </a>
-    <nav aria-label="メインナビゲーション">
-      <a href="#features">機能</a>
-      <a href="#workflow">ワークフロー</a>
-      <a href="#download">ダウンロード</a>
-      <a href="#faq">FAQ</a>
-      <a href="https://github.com/ultimatevegance/jetman" target="_blank" rel="noopener">GitHub</a>
-    </nav>
-    <div class="tools">
-      <label class="language" aria-label="言語">
-        <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M3 12h18M12 3a14 14 0 0 1 0 18M12 3a14 14 0 0 0 0 18"/></svg>
-        <span>日本語</span>
-        <select id="language" aria-label="言語">
-          <option value="en">English</option>
+<body id="top">
+  <a class="skip" href="#content">本文へスキップ</a>
+  <header class="masthead">
+    <div class="wrap bar">
+      <a class="brand" href="../ja/">
+        <img src="../assets/jetman.png" width="38" height="38" alt="">
+        JetMan
+      </a>
+      <nav id="navigation" aria-label="メインナビゲーション">
+        <a href="#features">機能</a>
+        <a href="#workflow">ワークフロー</a>
+        <a href="#download">ダウンロード</a>
+        <a href="#faq">FAQ</a>
+        <a href="https://github.com/ultimatevegance/jetman" target="_blank" rel="noopener">GitHub <svg class="icon" aria-hidden="true"><use href="../assets/icons.svg#arrow-up-right"></use></svg></a>
+      </nav>
+      <div class="tools">
+        <label class="language" title="言語">
+          <svg class="icon" aria-hidden="true"><use href="../assets/icons.svg#globe"></use></svg><span>日本語</span><svg class="icon" aria-hidden="true"><use href="../assets/icons.svg#caret-down"></use></svg>
+          <select id="language" aria-label="言語" autocomplete="off">
+            <option value="en">English</option>
           <option value="zh-CN">简体中文</option>
           <option value="zh-TW">繁體中文</option>
           <option value="ja">日本語</option>
           <option value="ko">한국어</option>
-        </select>
-      </label>
-      <label class="theme" aria-label="テーマ">
-        <svg viewBox="0 0 24 24" aria-hidden="true">
-          <g class="system"><rect x="3" y="4" width="18" height="12" rx="2"/><path d="M8 20h8M12 16v4"/></g>
-          <g class="light"><circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2M4.9 4.9l1.4 1.4M17.7 17.7l1.4 1.4M2 12h2M20 12h2M4.9 19.1l1.4-1.4M17.7 6.3l1.4-1.4"/></g>
-          <g class="dark"><path d="M21 12.8A9 9 0 1 1 11.2 3a7 7 0 0 0 9.8 9.8z"/></g>
-        </svg>
-        <select id="theme" aria-label="テーマ">
-          <option value="system">システム</option>
-          <option value="light">ライト</option>
-          <option value="dark">ダーク</option>
-        </select>
-      </label>
+          </select>
+        </label>
+        <label class="theme" title="テーマ">
+          <svg class="icon" aria-hidden="true"><use href="../assets/icons.svg#desktop"></use></svg><svg class="icon" aria-hidden="true"><use href="../assets/icons.svg#sun"></use></svg><svg class="icon" aria-hidden="true"><use href="../assets/icons.svg#moon-stars"></use></svg>
+          <select id="theme" aria-label="テーマ" autocomplete="off">
+            <option value="system">システム</option>
+            <option value="light">ライト</option>
+            <option value="dark">ダーク</option>
+          </select>
+        </label>
+        <button class="menu-toggle" type="button" aria-label="メニューを開閉" aria-expanded="false" aria-controls="navigation">
+          <svg class="icon" aria-hidden="true"><use href="../assets/icons.svg#list"></use></svg><svg class="icon" aria-hidden="true"><use href="../assets/icons.svg#x"></use></svg>
+        </button>
+      </div>
     </div>
   </header>
 
-  <main>
+  <main id="content">
     <div class="hero">
-      <a class="release" href="https://github.com/ultimatevegance/jetman/releases" target="_blank" rel="noopener">
-        <span class="release-dot" aria-hidden="true"></span>
-        <span>オープンソース · Rust &amp; GPUI · Apple Silicon ネイティブ対応</span>
-      </a>
-      <h1>あらゆる通信を、ネイティブ GPU 速度で可視化。</h1>
-      <p>JetMan は Rust と GPUI で構築された高速な HTTP/2・HTTPS・WebSocket・SSE・GraphQL・gRPC デバッグプロキシです。Proxyman の洗練さと Charles の多機能性を、Electron なしの軽快さで実現します。</p>
-      <div class="actions">
-        <a class="primary" href="#download">
-          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3v12m0 0 4-4m-4 4-4-4M4 17v2a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-2"/></svg>
-          <span>
-            JetMan を入手
-            <small>macOS arm64 · Intel · Windows · Linux</small>
-          </span>
-        </a>
-        <a class="secondary" href="https://github.com/ultimatevegance/jetman" target="_blank" rel="noopener">
-          GitHub で見る
-        </a>
+      <div class="wrap hero-inner">
+        <div class="intro">
+          <p class="kicker"><span class="spectrum" aria-hidden="true"></span>オープンソースの HTTP デバッガー</p>
+          <h1>リクエストの
+中身を見る。</h1>
+          <p class="lede">HTTP 通信を記録し、WebSocket フレームを確認。リクエストを編集して再送できる、macOS・Windows・Linux 向けのネイティブアプリです。</p>
+          <div class="actions">
+            <a class="button primary" href="#download"><svg class="icon" aria-hidden="true"><use href="../assets/icons.svg#download-simple"></use></svg>JetMan を入手</a>
+            <a class="button secondary" href="https://github.com/ultimatevegance/jetman" target="_blank" rel="noopener">
+              <svg class="icon" aria-hidden="true"><use href="../assets/icons.svg#github-logo"></use></svg>GitHub
+            </a>
+          </div>
+        </div>
+        <div class="optics" aria-hidden="true">
+          <div class="dial"></div>
+          <div class="reflection"></div>
+          <div class="float">
+            <div class="prism">
+              <i class="facets"></i>
+              <i class="beam incident"></i>
+              <i class="flare"></i>
+              <i class="beam inner green"></i>
+              <i class="beam inner blue"></i>
+              <i class="beam inner violet"></i>
+              <i class="beam exit green"></i>
+              <i class="beam exit blue"></i>
+              <i class="beam exit violet"></i>
+              <i class="burst"></i>
+            </div>
+          </div>
+          <div class="lens"></div>
+        </div>
+        <button type="button" class="motion icon-button" data-pause="アニメーションを一時停止" data-play="アニメーションを再生"
+                aria-label="アニメーションを一時停止" title="アニメーションを一時停止">
+          <svg class="icon" aria-hidden="true"><use href="../assets/icons.svg#pause"></use></svg><svg class="icon" aria-hidden="true"><use href="../assets/icons.svg#play"></use></svg>
+        </button>
       </div>
     </div>
 
-    <div class="preview">
-      <div class="switch" role="group" aria-label="スクリーンショット">
-        <button type="button" data-shot="traffic" data-caption="プロトコル、ステータス、メソッド、ホストでトラフィックを絞り込み、複数列で並べ替えられます。レスポンスは JSON または表形式で確認できます。" aria-pressed="true">トラフィック＆解析</button>
-        <button type="button" data-shot="compose" data-caption="キャプチャ済み通信の編集・再送や cURL インポートに対応。Pretty / Table / Raw / Hex レスポンス解析と並列負荷リプレイ（P50/P95/Max 集計）を備えています。" aria-pressed="false">リクエスト作成</button>
-        <button type="button" data-shot="rules" data-caption="Git 管理できる rules.jetman.toml で Map Local、Map Remote、正規表現書き換え、ヘッダー注入、スロットリング、ライブブレークポイントを制御し、Before → After 差分を追跡します。" aria-pressed="false">Rules-as-Code</button>
-        <button type="button" data-shot="mobile" data-caption="Wi-Fi 経由の QR コードで iOS .mobileconfig や Android .crt をワンタップ導入。実機上の HTTPS・WSS・SSE 通信を安全に復号できます。" aria-pressed="false">モバイル＆CA証明書</button>
-        <button type="button" data-shot="settings" data-caption="9 種類の HeroUI テーマ、透過ブラー、上下/左右スプリット切替、回線速度シミュレーション、HTTP/SOCKS5 上流プロキシ、5 言語即時切替に対応。" aria-pressed="false">HeroUI テーマ＆設定</button>
+    <section id="preview" class="wrap preview" aria-label="JetMan の画面" data-language="en">
+      <div class="preview-bar">
+        <div class="switch" role="group" aria-label="スクリーンショットを選択">
+          <button type="button" data-shot="traffic" data-caption="プロトコル、ステータス、メソッド、ホストで絞り込み、レスポンスを JSON または表形式で確認できます。" title="通信一覧" aria-pressed="true"><svg class="icon" aria-hidden="true"><use href="../assets/icons.svg#broadcast"></use></svg><span>通信一覧</span></button>
+            <button type="button" data-shot="compose" data-caption="記録したリクエストや取り込んだ cURL コマンドのヘッダーや本文を編集して再送できます。" title="リクエスト作成" aria-pressed="false"><svg class="icon" aria-hidden="true"><use href="../assets/icons.svg#paper-plane-tilt"></use></svg><span>リクエスト作成</span></button>
+            <button type="button" data-shot="rules" data-caption="rules.jetman.toml に書き換えルールを定義し、適用前後のリクエストを比較できます。" title="ルール" aria-pressed="false"><svg class="icon" aria-hidden="true"><use href="../assets/icons.svg#git-branch"></use></svg><span>ルール</span></button>
+            <button type="button" data-shot="mobile" data-caption="同じ LAN 上の端末で QR コードを読み取り、iOS 用プロファイルや Android 用のルート証明書をダウンロードします。" title="モバイル" aria-pressed="false"><svg class="icon" aria-hidden="true"><use href="../assets/icons.svg#device-mobile"></use></svg><span>モバイル</span></button>
+            <button type="button" data-shot="settings" data-caption="インスペクターの位置を右側または下部に切り替えられます。低速回線のシミュレーションや上流プロキシの設定も可能です。" title="設定" aria-pressed="false"><svg class="icon" aria-hidden="true"><use href="../assets/icons.svg#gear-six"></use></svg><span>設定</span></button>
+        </div>
+        <button type="button" class="zoom icon-button" title="画像を拡大" aria-label="画像を拡大" aria-disabled="true">
+          <svg class="icon" aria-hidden="true"><use href="../assets/icons.svg#arrows-out"></use></svg>
+        </button>
       </div>
-      <button type="button" class="frame" aria-label="画像を拡大" disabled>
-        <picture>
-          <source srcset="../assets/shots/traffic-light-en.png" media="(prefers-color-scheme: light)">
-          <img src="../assets/shots/traffic-dark-en.png" alt="JetMan">
-        </picture>
-        <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5M11 8v6M8 11h6"/></svg>
-      </button>
-      <p class="shot-caption">プロトコル、ステータス、メソッド、ホストでトラフィックを絞り込み、複数列で並べ替えられます。レスポンスは JSON または表形式で確認できます。</p>
-      <div class="stack">
-        <span class="pill">Rust + GPUI (120fps)</span>
-        <span class="pill">HTTP/2 &amp; TLS 1.3 復号</span>
-        <span class="pill">WSS · SSE · GraphQL · gRPC</span>
-        <span class="pill">Apple Silicon (arm64)</span>
-        <span class="pill">TOML ルール定義</span>
-        <span class="pill">内蔵ローカル AI MCP サーバー</span>
-      </div>
-    </div>
+      <figure>
+        <div class="rim">
+          <button type="button" class="frame" aria-label="画像を拡大" aria-describedby="caption" aria-disabled="true">
+            <noscript>
+              <picture>
+                <source srcset="../assets/shots/traffic-dark-en.png" media="(prefers-color-scheme: dark)">
+                <img src="../assets/shots/traffic-light-en.png" alt="JetMan · 通信一覧">
+              </picture>
+            </noscript>
+          </button>
+        </div>
+        <figcaption id="caption" aria-live="polite" aria-atomic="true" data-error="画像を読み込めませんでした。同じタブをもう一度選択してください。">プロトコル、ステータス、メソッド、ホストで絞り込み、レスポンスを JSON または表形式で確認できます。</figcaption>
+      </figure>
+    </section>
 
-    <section id="features">
-      <div class="section-head">
-        <h2>本番開発の現場に耐えるプロフェッショナル設計。</h2>
-        <p>バックエンド、モバイル、AI エンジニアが毎日使うデバッグ機能を、省メモリなネイティブバイナリに凝縮しました。</p>
+    <section id="features" class="wrap block features">
+      <div class="feature-intro">
+        <h2>通信をリアルタイムで解析</h2>
+        <p class="subhead">応答の遅れを調べ、エラーを再現し、API のバージョン間の差分を確認できます。</p>
+        <figure class="trace">
+          <figcaption>リクエストの所要時間の例<strong>92 ms</strong></figcaption>
+          <div class="request"><code>GET</code><code>/v1/orders/48210</code><span>200</span></div>
+          <dl>
+            <div style="--start:0.00000;--span:0.03370"><dt>DNS</dt><dd>3.1 ms</dd></div>
+            <div style="--start:0.03370;--span:0.15761"><dt>TCP</dt><dd>14.5 ms</dd></div>
+            <div style="--start:0.19130;--span:0.23913"><dt>TLS</dt><dd>22 ms</dd></div>
+            <div style="--start:0.43043;--span:0.52500"><dt>TTFB</dt><dd>48.3 ms</dd></div>
+            <div style="--start:0.95543;--span:0.04457"><dt>受信</dt><dd>4.1 ms</dd></div>
+          </dl>
+        </figure>
       </div>
-      <div class="feature-grid">
-        <article class="feature-card"><div class="feature-icon"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 2 2 7l10 5 10-5-10-5zM2 17l10 5 10-5M2 12l10 5 10-5"/></svg></div><h3>HTTP/2・WSS・SSE・AI ストリーム解析</h3><p>ALPN HTTP/2 MITM、WebSocket 双方向フレームタイムライン、OpenAI / Anthropic / Gemini SSE のテキスト結合・ツール呼び出し・TTFT 計測に標準対応。</p></article>
-        <article class="feature-card"><div class="feature-icon"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"/></svg></div><h3>ゼロ OOM ストリーミング保護</h3><p>8MB を超えるメディアや大容量バイナリは自動的にメモリ制限付きプレビューへ切り替えて透過転送し、高負荷時でもデスクトップを重くしません。</p></article>
-        <article class="feature-card"><div class="feature-icon"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M13 2 3 14h9l-1 8 10-12h-9l1-8z"/></svg></div><h3>プロトコル＆ペイロード自動デコード</h3><p>JWT クレームと有効期限、GraphQL クエリ/変数、スキーマ不要の gRPC/Protobuf ワイヤー解析、Query/Cookie/Multipart テーブル、画像インライン表示を搭載。</p></article>
-        <article class="feature-card"><div class="feature-icon"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="4" width="18" height="16" rx="2"/><path d="M7 9h10M7 13h6M7 17h8"/></svg></div><h3>ブレークポイント・Map Local・並列負荷再送</h3><p>通信中のリクエスト/レスポンスを一時停止して編集でき、レスポンスからワンクリックでローカルモックを作成。HTTP/SOCKS5 上流連携や並列ベンチマークにも対応。</p></article>
-        <article class="feature-card"><div class="feature-icon"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="6" y="2" width="12" height="20" rx="2"/><path d="M12 18h.01"/></svg></div><h3>iOS / Android 実機への高速証明書導入</h3><p>内蔵 LAN ポータルから 365 日有効なリーフ証明書対応のルート CA を QR 配布。SSL Pinning バイパスリストによりピンニング済みアプリも問題なく動作します。</p></article>
-        <article class="feature-card"><div class="feature-icon"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="3"/><path d="M12 2v3M12 19v3M4.9 4.9l2.1 2.1M17 17l2.1 2.1M2 12h3M19 12h3M4.9 19.1 7 17M17 7l2.1-2.1"/></svg></div><h3>セッション保存・HAR 互換・スキーマ差分</h3><p>.jman アーカイブと HAR 1.2 の入出力、cURL / JS fetch() / Python requests への変換に加え、ベースライン比較でステータス回帰や JSON スキーマ変化を検出します。</p></article>
+      <ul class="capabilities">
+        <li><svg class="icon" aria-hidden="true"><use href="../assets/icons.svg#wave-sine"></use></svg><div><h3>ストリーム解析</h3><p>HTTP/2 通信と WebSocket フレームを追跡。AI の SSE 応答ではツール呼び出しと最初のトークンまでの時間を確認できます。</p></div></li>
+          <li><svg class="icon" aria-hidden="true"><use href="../assets/icons.svg#hard-drives"></use></svg><div><h3>大容量データの転送</h3><p>大きなバイナリはストリーミングで転送し、プレビューに必要な部分だけをメモリに保持します。</p></div></li>
+          <li><svg class="icon" aria-hidden="true"><use href="../assets/icons.svg#brackets-curly"></use></svg><div><h3>データのデコード</h3><p>JWT の有効期限や GraphQL の変数を表示。gRPC の Protobuf フィールドは .proto ファイルなしで読み取れます。</p></div></li>
+          <li><svg class="icon" aria-hidden="true"><use href="../assets/icons.svg#clock-counter-clockwise"></use></svg><div><h3>ブレークポイントと再送</h3><p>リクエストを一時停止して編集し、ローカルファイルで応答を再現。並列再送で P95 レイテンシも測定できます。</p></div></li>
+          <li><svg class="icon" aria-hidden="true"><use href="../assets/icons.svg#device-mobile"></use></svg><div><h3>モバイル通信の解析</h3><p>JetMan のルート証明書を信頼するアプリの通信を解析。証明書を固定したホストは TLS 復号の対象から外せます。</p></div></li>
+          <li><svg class="icon" aria-hidden="true"><use href="../assets/icons.svg#git-diff"></use></svg><div><h3>セッション比較</h3><p>セッションを .jman 形式で保存し、HAR ファイルを入出力。基準の応答と比較して JSON 構造の変化を確認できます。</p></div></li>
+      </ul>
+    </section>
+
+    <section id="workflow" class="workflow block">
+      <div class="wrap">
+        <h2>シェルを指定して記録</h2>
+        <p class="subhead">システムのプロキシ設定を変えずに、指定したシェルの通信だけを JetMan に送ります。</p>
+        <ol>
+          <li>JetMan のツールバーで端末アイコンをクリックし、シェル用のプロキシ設定コマンドをコピーします。</li>
+          <li>対象のシェルに貼り付けて実行し、サンプルリクエストを送信します。</li>
+          <li>JetMan でそのリクエストを選び、ステータス、所要時間、レスポンス本文を確認します。</li>
+        </ol>
+        <div class="shell">
+          <div class="command">
+            <svg class="icon" aria-hidden="true"><use href="../assets/icons.svg#terminal"></use></svg>
+            <code><b>curl</b> -i https://example.com/</code>
+            <button type="button" class="copy icon-button" aria-label="サンプルリクエストをコピー" title="サンプルリクエストをコピー">
+              <svg class="icon" aria-hidden="true"><use href="../assets/icons.svg#copy"></use></svg><svg class="icon" aria-hidden="true"><use href="../assets/icons.svg#check"></use></svg>
+            </button>
+            <span class="feedback" role="status" data-success="コピーしました" data-failure="コピーできませんでした。手動でコピーしてください。"></span>
+          </div>
+          <a class="text-link" href="https://github.com/ultimatevegance/jetman#targeted-shell-capture" target="_blank" rel="noopener">シェルごとの設定方法を見る<svg class="icon" aria-hidden="true"><use href="../assets/icons.svg#arrow-up-right"></use></svg></a>
+        </div>
       </div>
     </section>
 
-    <section id="workflow">
+    <section id="download" class="wrap block download">
       <div>
-        <h2>グローバル環境を汚さず、狙った通信だけを取得。</h2>
-        <p>特定ターミナルだけのピンポイント取得に加え、既存プロキシとの自動チェーンやクラッシュ時の OS プロキシ自動復元を備えています。</p>
-        <a href="https://github.com/ultimatevegance/jetman#targeted-shell-capture" target="_blank" rel="noopener">ターゲットキャプチャガイドを読む →</a>
+        <h2>JetMan を入手</h2>
+        <p class="subhead">現在はソースからビルドしてください。パッケージと SHA256 チェックサムは準備が整い次第、GitHub Releases で公開します。</p>
+        <a class="button primary" href="https://github.com/ultimatevegance/jetman#build-from-source" target="_blank" rel="noopener"><svg class="icon" aria-hidden="true"><use href="../assets/icons.svg#code"></use></svg>ソースからビルドする</a>
       </div>
-      <ol>
-        <li>ツールバーからシェル環境変数スニペットをコピーし、そのターミナル内の curl・Node.js・Python・Go・Rust 通信だけを 127.0.0.1:8888 経由＆ルート CA 信頼付きでルーティングします。</li>
-        <li>HTTP/2 ウォーターフォール、JWT、GraphQL、gRPC フレーム、折りたたみ可能な JSON / Table ビューでリアルタイムに詳細を確認します。</li>
-        <li>ブレークポイントでの書き換え、ワンクリック Map Local モック作成、ベースライン保存による API スキーマドリフト検出までを一気通貫で行えます。</li>
-      </ol>
+      <ul class="platforms">
+        <li><a href="https://github.com/ultimatevegance/jetman/releases" target="_blank" rel="noopener"><svg class="icon" aria-hidden="true"><use href="../assets/icons.svg#apple-logo"></use></svg><span><strong>macOS (Apple Silicon)</strong><small>Metal · .dmg / .app.tar.gz</small></span><code>arm64</code><span class="release">リリース<svg class="icon" aria-hidden="true"><use href="../assets/icons.svg#arrow-up-right"></use></svg></span></a></li>
+          <li><a href="https://github.com/ultimatevegance/jetman/releases" target="_blank" rel="noopener"><svg class="icon" aria-hidden="true"><use href="../assets/icons.svg#apple-logo"></use></svg><span><strong>macOS (Intel)</strong><small>Metal · .dmg / .app.tar.gz</small></span><code>x86_64</code><span class="release">リリース<svg class="icon" aria-hidden="true"><use href="../assets/icons.svg#arrow-up-right"></use></svg></span></a></li>
+          <li><a href="https://github.com/ultimatevegance/jetman/releases" target="_blank" rel="noopener"><svg class="icon" aria-hidden="true"><use href="../assets/icons.svg#windows-logo"></use></svg><span><strong>Windows</strong><small>DirectX · .zip</small></span><code>x86_64</code><span class="release">リリース<svg class="icon" aria-hidden="true"><use href="../assets/icons.svg#arrow-up-right"></use></svg></span></a></li>
+          <li><a href="https://github.com/ultimatevegance/jetman/releases" target="_blank" rel="noopener"><svg class="icon" aria-hidden="true"><use href="../assets/icons.svg#linux-logo"></use></svg><span><strong>Linux</strong><small>Wayland / X11 · .tar.gz</small></span><code>x86_64</code><span class="release">リリース<svg class="icon" aria-hidden="true"><use href="../assets/icons.svg#arrow-up-right"></use></svg></span></a></li>
+      </ul>
     </section>
 
-    <section id="download">
-      <div>
-        <h2>JetMan のインストール</h2>
-        <p>最新機能を試すには、ソースからビルドしてください。各リリースのパッケージと SHA256 チェックサムは GitHub Releases で公開されます。</p>
-        <a href="https://github.com/ultimatevegance/jetman#build-from-source" target="_blank" rel="noopener">ソースからビルドする手順 →</a>
-      </div>
-      <div>
-        <div class="row"><strong>macOS (Apple Silicon)<small>Metal GPU ネイティブ · M1 / M2 / M3 / M4 (.dmg &amp; .app.tar.gz)</small></strong><span>arm64</span><a href="https://github.com/ultimatevegance/jetman/releases" target="_blank" rel="noopener">Releases</a></div>
-        <div class="row"><strong>macOS (Intel)<small>macOS x86_64 ネイティブパッケージ (.dmg &amp; .app.tar.gz)</small></strong><span>x86_64</span><a href="https://github.com/ultimatevegance/jetman/releases" target="_blank" rel="noopener">Releases</a></div>
-        <div class="row"><strong>Windows<small>DirectX GPU アクセラレーション版 (.zip)</small></strong><span>x86_64</span><a href="https://github.com/ultimatevegance/jetman/releases" target="_blank" rel="noopener">Releases</a></div>
-        <div class="row"><strong>Linux<small>Vulkan / Wayland &amp; X11 バイナリ (.tar.gz)</small></strong><span>x86_64</span><a href="https://github.com/ultimatevegance/jetman/releases" target="_blank" rel="noopener">Releases</a></div>
-      </div>
-    </section>
-
-    <section id="faq">
-      <div>
-        <h2>よくある質問</h2>
-        <p>日々の開発環境で安全・高速に使うための設計について。</p>
-      </div>
-      <div>
-        <details><summary>JetClash や他の VPN / プロキシと併用できますか？</summary><p>はい。macOS のシステムプロキシを有効化すると既存プロキシをスナップショットし、HTTP または SOCKS5 上流プロキシとして自動連結します。終了時や異常終了後も元の設定を復元します。</p></details>
-        <details><summary>iOS / Android 実機の HTTPS・WSS・SSE 復号に対応していますか？</summary><p>はい。「モバイル＆CA」画面で LAN 接続を有効にして QR コードを読み取るだけで、iOS .mobileconfig または Android .crt を導入でき、HTTPS・WSS・SSE をまとめて復号できます。</p></details>
-        <details><summary>エクスポートや MCP 経由で認証トークンが漏洩しませんか？</summary><p>いいえ。デフォルトで秘匿情報のマスク機能が有効になっており、cURL・JS fetch()・Python requests・HAR 1.2・ループバック限定 MCP サーバーのすべてで Authorization・Cookie・API キーを自動マスクします。</p></details>
-        <details><summary>なぜ Electron ではなく Rust + GPUI なのですか？</summary><p>実務のデバッグでは数千件のリクエストや大容量 JSON/SSE が蓄積します。GPUI は Metal / DirectX / Vulkan で直接描画するため、極めて少ないメモリで 120fps の滑らかな操作を維持できます。</p></details>
+    <section id="faq" class="wrap block faq">
+      <h2>よくある質問</h2>
+      <p class="subhead">プロキシの設定、端末の証明書、通信記録を共有する際の注意点をまとめました。</p>
+      <div class="answers">
+        <details><summary>既存のプロキシや VPN と併用できますか？<svg class="icon" aria-hidden="true"><use href="../assets/icons.svg#plus"></use></svg></summary><p>HTTP または SOCKS5 プロキシを上流に指定できます。macOS では JetClash などが設定したシステムプロキシも利用できます。VPN との併用は経路設定によります。</p></details>
+          <details><summary>iOS や Android で HTTPS 通信を調べるには？<svg class="icon" aria-hidden="true"><use href="../assets/icons.svg#plus"></use></svg></summary><p>JetMan で LAN 接続を許可し、同じネットワークの端末で QR コードを読み取ります。ルート証明書をインストールして信頼し、Wi-Fi のプロキシに JetMan を指定します。証明書ピンニングを使うアプリは接続を拒否する場合があります。</p></details>
+          <details><summary>エクスポートや MCP で何がマスクされますか？<svg class="icon" aria-hidden="true"><use href="../assets/icons.svg#plus"></use></svg></summary><p>HAR の書き出し、cURL のコピー、ローカル MCP サーバーでは、既定で Authorization や Cookie などのヘッダー値を隠します。共有前に URL や本文にも機密情報がないか確認してください。</p></details>
+          <details><summary>Rust と GPUI を選んだ理由は？<svg class="icon" aria-hidden="true"><use href="../assets/icons.svg#plus"></use></svg></summary><p>プロキシの通信処理とプロトコル解析には Rust を使っています。GPUI は GPU を活用し、長いリクエスト一覧でも画面に収まる行だけを描画します。</p></details>
       </div>
     </section>
   </main>
 
-  <dialog aria-label="画像を拡大">
-    <button type="button" aria-label="閉じる" onclick="this.closest('dialog').close()">&times;</button>
-    <div>
-      <picture>
-        <img src="../assets/shots/traffic-dark-en.png" alt="JetMan">
-      </picture>
-    </div>
-  </dialog>
-
   <footer>
-    <span>JetMan · Rust と GPUI で作られたオープンソース HTTP デバッガー＆インスペクター。</span>
-    <div class="footer-links">
-      <a href="https://github.com/ultimatevegance/jetman" target="_blank" rel="noopener">GitHub</a>
-      <a href="https://github.com/ultimatevegance/jetman/releases" target="_blank" rel="noopener">リリース</a>
-      <a href="https://github.com/ultimatevegance/jetman/issues" target="_blank" rel="noopener">課題報告</a>
-      <a href="https://github.com/ultimatevegance/jetman/blob/main/LICENSE" target="_blank" rel="noopener">GPL-3.0-only ライセンス</a>
+    <div class="wrap">
+      <div class="signature">
+        <img src="../assets/jetman.png" alt="" width="32" height="32">
+        <span>JetMan · Rust と GPUI で作られたオープンソース HTTP デバッガー＆インスペクター。</span>
+      </div>
+      <div class="footer-links">
+        <a href="https://github.com/ultimatevegance/jetman" target="_blank" rel="noopener">GitHub</a>
+        <a href="https://github.com/ultimatevegance/jetman/releases" target="_blank" rel="noopener">リリース</a>
+        <a href="https://github.com/ultimatevegance/jetman/issues" target="_blank" rel="noopener">課題報告</a>
+        <a href="https://github.com/ultimatevegance/jetman/blob/main/LICENSE" target="_blank" rel="noopener">GPL-3.0-only ライセンス</a>
+      </div>
+      <a class="icon-button" href="#top" aria-label="ページ上部へ戻る" title="ページ上部へ戻る"><svg class="icon" aria-hidden="true"><use href="../assets/icons.svg#arrow-up"></use></svg></a>
     </div>
   </footer>
 
-  <script src="../assets/site.js"></script>
+  <dialog aria-label="画像を拡大">
+    <div class="viewer">
+      <div class="controls">
+        <button type="button" class="prev icon-button" aria-label="前の画像" title="前の画像"><svg class="icon" aria-hidden="true"><use href="../assets/icons.svg#arrow-left"></use></svg></button>
+        <button type="button" class="next icon-button" aria-label="次の画像" title="次の画像"><svg class="icon" aria-hidden="true"><use href="../assets/icons.svg#arrow-right"></use></svg></button>
+        <span role="status"></span>
+        <button type="button" class="size icon-button" data-fit="ウィンドウに合わせる" data-actual="原寸で表示"
+                aria-label="原寸で表示" title="原寸で表示"><svg class="icon" aria-hidden="true"><use href="../assets/icons.svg#arrows-out"></use></svg><svg class="icon" aria-hidden="true"><use href="../assets/icons.svg#arrows-in"></use></svg></button>
+        <button type="button" class="close icon-button" aria-label="プレビューを閉じる" title="プレビューを閉じる" autofocus><svg class="icon" aria-hidden="true"><use href="../assets/icons.svg#x"></use></svg></button>
+      </div>
+      <div class="canvas" role="region" aria-label="JetMan の画面" tabindex="0"></div>
+    </div>
+  </dialog>
 </body>
 </html>

@@ -10,9 +10,10 @@ all locale catalogs satisfy strict schema parity.
 from __future__ import annotations
 
 import argparse
+import hashlib
 import html
 import json
-import sys
+import re
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
@@ -29,14 +30,37 @@ LOCALES = [
     ("ko", "한국어", "en"),
 ]
 
-FEATURE_ICONS = [
-    '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 2 2 7l10 5 10-5-10-5zM2 17l10 5 10-5M2 12l10 5 10-5"/></svg>',
-    '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"/></svg>',
-    '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M13 2 3 14h9l-1 8 10-12h-9l1-8z"/></svg>',
-    '<svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="4" width="18" height="16" rx="2"/><path d="M7 9h10M7 13h6M7 17h8"/></svg>',
-    '<svg viewBox="0 0 24 24" aria-hidden="true"><rect x="6" y="2" width="12" height="20" rx="2"/><path d="M12 18h.01"/></svg>',
-    '<svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="3"/><path d="M12 2v3M12 19v3M4.9 4.9l2.1 2.1M17 17l2.1 2.1M2 12h3M19 12h3M4.9 19.1 7 17M17 7l2.1-2.1"/></svg>',
-]
+SHOT_ICONS = {
+    "traffic": "broadcast",
+    "compose": "paper-plane-tilt",
+    "rules": "git-branch",
+    "mobile": "device-mobile",
+    "settings": "gear-six",
+}
+FEATURE_ICONS = (
+    "wave-sine", "hard-drives", "brackets-curly",
+    "clock-counter-clockwise", "device-mobile", "git-diff",
+)
+PLATFORM_ICONS = ("apple-logo", "apple-logo", "windows-logo", "linux-logo")
+
+
+def check_assets() -> None:
+    assets = SITE_DIR / "assets"
+    required = [
+        "jetman.png", "manrope-latin.woff2", "icons.svg", "site.css",
+        "site.js", "preferences.js", "prism-light.webp", "prism-dark.webp",
+        "bench-light.webp", "bench-dark.webp",
+    ]
+    required.extend(
+        f"shots/{shot}-{theme}-{lang}.png"
+        for shot in SHOT_ICONS
+        for theme in ("light", "dark")
+        for lang in {row[2] for row in LOCALES}
+    )
+    for name in required:
+        path = assets / name
+        if not path.is_file() or not path.stat().st_size:
+            raise SystemExit(f"Missing website asset: {path}")
 
 
 def load_catalogs() -> dict[str, dict]:
@@ -57,7 +81,12 @@ def load_catalogs() -> dict[str, dict]:
             raise SystemExit(
                 f"Locale `{code}` key mismatch: missing={missing}, extra={extra}"
             )
-        for list_key in ("shots", "stack_pills", "features", "workflow_steps", "downloads", "faqs"):
+        if [shot["id"] for shot in data["shots"]] != list(SHOT_ICONS):
+            raise SystemExit(f"Unexpected screenshot IDs or order in `{code}`")
+        if (len(data["features"]) != len(FEATURE_ICONS)
+                or len(data["downloads"]) != len(PLATFORM_ICONS)):
+            raise SystemExit(f"Feature or platform icon count mismatch in `{code}`")
+        for list_key in ("shots", "features", "workflow_steps", "downloads", "faqs"):
             if len(data[list_key]) != len(baseline[list_key]):
                 raise SystemExit(
                     f"Locale `{code}` list `{list_key}` length {len(data[list_key])} != {len(baseline[list_key])}"
@@ -67,6 +96,27 @@ def load_catalogs() -> dict[str, dict]:
 
 def esc(text: str) -> str:
     return html.escape(text, quote=True)
+
+
+def asset_url(name: str) -> str:
+    """Keep returning visitors' scripts and styles in sync with the HTML."""
+    contents = (SITE_DIR / "assets" / name).read_bytes()
+    return f"assets/{name}?v={hashlib.sha256(contents).hexdigest()[:12]}"
+
+
+def timing_rows(download_label: str) -> str:
+    # GET /v1/orders/48210, the selected request in the native demo (src/demo.rs).
+    stages = [("DNS", 3.1), ("TCP", 14.5), ("TLS", 22.0), ("TTFB", 48.3), (download_label, 4.1)]
+    total = sum(ms for _, ms in stages)
+    rows = []
+    elapsed = 0.0
+    for name, ms in stages:
+        rows.append(
+            f'<div style="--start:{elapsed / total:.5f};--span:{ms / total:.5f}">'
+            f'<dt>{esc(name)}</dt><dd>{ms:g} ms</dd></div>'
+        )
+        elapsed += ms
+    return "\n            ".join(rows)
 
 
 def render_page(
@@ -79,6 +129,15 @@ def render_page(
 ) -> str:
     root_prefix = "./" if is_root else "../"
     canonical_url = CANONICAL_ROOT if is_root else f"{CANONICAL_ROOT}{code}/"
+    sprite = (SITE_DIR / "assets" / "icons.svg").read_text(encoding="utf-8")
+
+    def icon(name: str) -> str:
+        if f'<symbol id="{name}"' not in sprite:
+            raise SystemExit(f"Unknown website icon: {name}")
+        return (
+            f'<svg class="icon" aria-hidden="true">'
+            f'<use href="{root_prefix}assets/icons.svg#{name}"></use></svg>'
+        )
 
     hreflangs = "\n  ".join(
         [
@@ -92,47 +151,46 @@ def render_page(
         f'<option value="{c}">{esc(label)}</option>' for c, label, _ in LOCALES
     )
 
-    shot_buttons = "\n        ".join(
+    shot_buttons = "\n            ".join(
         f'<button type="button" data-shot="{esc(s["id"])}" '
-        f'data-caption="{esc(s["caption"])}" '
-        f'aria-pressed="{"true" if i == 0 else "false"}">{esc(s["label"])}</button>'
+        f'data-caption="{esc(s["caption"])}" title="{esc(s["label"])}" '
+        f'aria-pressed="{"true" if i == 0 else "false"}">'
+        f'{icon(SHOT_ICONS[s["id"]])}<span>{esc(s["label"])}</span></button>'
         for i, s in enumerate(data["shots"])
     )
 
-    stack_pills = "\n        ".join(
-        f'<span class="pill">{esc(p)}</span>' for p in data["stack_pills"]
-    )
-
-    feature_cards = "\n        ".join(
-        f'<article class="feature-card">'
-        f'<div class="feature-icon">{FEATURE_ICONS[i % len(FEATURE_ICONS)]}</div>'
-        f'<h3>{esc(f["title"])}</h3>'
-        f'<p>{esc(f["desc"])}</p>'
-        f"</article>"
+    feature_list = "\n          ".join(
+        f'<li>{icon(FEATURE_ICONS[i])}<div><h3>{esc(f["title"])}</h3>'
+        f'<p>{esc(f["desc"])}</p></div></li>'
         for i, f in enumerate(data["features"])
     )
 
-    workflow_steps = "\n        ".join(
+    workflow_steps = "\n          ".join(
         f"<li>{esc(step)}</li>" for step in data["workflow_steps"]
     )
 
-    download_rows = "\n        ".join(
-        f'<div class="row">'
-        f'<strong>{esc(row["platform"])}<small>{esc(row["detail"])}</small></strong>'
-        f'<span>{esc(row["arch"])}</span>'
-        f'<a href="{esc(row["href"])}" target="_blank" rel="noopener">{esc(row["action"])}</a>'
-        f"</div>"
-        for row in data["downloads"]
+    download_rows = "\n          ".join(
+        f'<li><a href="{esc(row["href"])}" target="_blank" rel="noopener">'
+        f'{icon(PLATFORM_ICONS[i])}'
+        f'<span><strong>{esc(row["platform"])}</strong><small>{esc(row["detail"])}</small></span>'
+        f'<code>{esc(row["arch"])}</code>'
+        f'<span class="release">{esc(row["action"])}{icon("arrow-up-right")}</span>'
+        f'</a></li>'
+        for i, row in enumerate(data["downloads"])
     )
 
-    faq_items = "\n        ".join(
-        f"<details><summary>{esc(item['q'])}</summary><p>{esc(item['a'])}</p></details>"
+    faq_items = "\n          ".join(
+        f'<details><summary>{esc(item["q"])}{icon("plus")}</summary>'
+        f'<p>{esc(item["a"])}</p></details>'
         for item in data["faqs"]
     )
 
     replacements = {
         "lang": code,
         "root": root_prefix,
+        "preferences_js": asset_url("preferences.js"),
+        "site_css": asset_url("site.css"),
+        "site_js": asset_url("site.js"),
         "canonical_root": CANONICAL_ROOT,
         "canonical_url": canonical_url,
         "shot_lang": shot_lang,
@@ -140,9 +198,10 @@ def render_page(
         "hreflangs": hreflangs,
         "language_options": language_options,
         "shot_buttons": shot_buttons,
+        "initial_label": esc(data["shots"][0]["label"]),
         "initial_caption": esc(data["shots"][0]["caption"]),
-        "stack_pills": stack_pills,
-        "feature_cards": feature_cards,
+        "feature_list": feature_list,
+        "timing_rows": timing_rows(data["timing_download"]),
         "workflow_steps": workflow_steps,
         "download_rows": download_rows,
         "faq_items": faq_items,
@@ -151,7 +210,7 @@ def render_page(
         if isinstance(value, str):
             replacements[key] = esc(value)
 
-    out = template
+    out = re.sub(r"{{icon:([a-z-]+)}}", lambda match: icon(match[1]), template)
     for key, value in replacements.items():
         out = out.replace("{{" + key + "}}", value)
     if "{{" in out or "}}" in out:
@@ -169,6 +228,7 @@ def main() -> None:
     args = parser.parse_args()
 
     template = TEMPLATE_PATH.read_text(encoding="utf-8")
+    check_assets()
     catalogs = load_catalogs()
 
     targets: list[tuple[Path, str]] = []

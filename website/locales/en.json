@@ -1,6 +1,6 @@
 {
-  "meta_title": "JetMan — Native Rust HTTP Debugger & Inspector",
-  "meta_description": "GPU-accelerated HTTP/2, HTTPS, WSS, SSE, GraphQL, gRPC & MCP debugging proxy crafted in Rust and GPUI. Native Apple Silicon, Windows, and Linux.",
+  "meta_title": "JetMan | Native Rust HTTP Debugger & Inspector",
+  "meta_description": "GPU-accelerated HTTP/2, HTTPS, WSS, SSE, GraphQL, gRPC & MCP debugging proxy built with Rust and GPUI. Native support for macOS, Apple Silicon, Windows and Linux.",
   "nav_primary": "Main navigation",
   "nav_features": "Features",
   "nav_workflow": "Workflow",
@@ -11,138 +11,146 @@
   "theme_system": "System",
   "theme_light": "Light",
   "theme_dark": "Dark",
-  "hero_badge": "Open Source · Native Rust & GPUI · Apple Silicon Ready",
-  "hero_title": "Inspect every packet at native GPU speed.",
-  "hero_subtitle": "JetMan is a native Rust + GPUI HTTP/2, HTTPS, WebSocket, SSE, GraphQL, and gRPC debugging proxy built for developers who want Proxyman polish and Charles power with zero Electron bloat.",
+  "skip_content": "Skip to content",
+  "menu_label": "Toggle navigation",
+  "back_top": "Back to top",
+  "hero_badge": "Open-source HTTP debugger",
+  "hero_title": "See inside\nevery request.",
+  "hero_subtitle": "Capture HTTP traffic, inspect WebSocket frames and replay edited requests in a native app for macOS, Windows and Linux.",
   "hero_cta_primary": "Get JetMan",
-  "hero_cta_sub": "macOS arm64 · Intel · Windows · Linux",
-  "hero_cta_secondary": "View on GitHub",
+  "hero_cta_secondary": "GitHub",
+  "pause_motion": "Pause animation",
+  "play_motion": "Play animation",
+  "preview_title": "Inside JetMan",
   "preview_switch_label": "Product screenshots",
-  "preview_zoom_label": "Zoom screenshot",
+  "preview_zoom_label": "Enlarge screenshot",
+  "preview_fit": "Fit screenshot to window",
+  "preview_actual": "View at actual size",
+  "preview_error": "Screenshot failed to load. Select this tab again to retry.",
+  "preview_prev": "Previous screenshot",
+  "preview_next": "Next screenshot",
   "dialog_close": "Close preview",
   "shots": [
     {
       "id": "traffic",
-      "label": "Traffic & Inspector",
-      "caption": "Filter traffic by protocol, status, method, and host. Sort by multiple columns and inspect responses in JSON or table view."
+      "label": "Traffic",
+      "caption": "Filter by protocol, status, method and host. Inspect the response as JSON or a table."
     },
     {
       "id": "compose",
       "label": "Compose",
-      "caption": "Edit, replay, and import cURL requests right beside live captured traffic, with full Pretty / Table / Raw / Hex response inspection and concurrent Repeat Advanced load testing."
+      "caption": "Start with a captured request or import a cURL command. Edit the headers or body and send it again."
     },
     {
       "id": "rules",
-      "label": "Rules-as-Code",
-      "caption": "Git-friendly rules.jetman.toml powers Map Local, Map Remote, Regex Body Rewrites, Header Injection, Throttling, and live interactive Breakpoints with full Before → After mutation traces."
+      "label": "Rules",
+      "caption": "Define rewrites in rules.jetman.toml and compare the request before and after each change."
     },
     {
       "id": "mobile",
-      "label": "Mobile & CA",
-      "caption": "One-tap QR onboarding serves Apple .mobileconfig profiles and Android .crt certificates over Wi-Fi, decrypting HTTPS, WSS, and SSE streams on real iOS and Android devices."
+      "label": "Mobile",
+      "caption": "Scan the QR code on your local network to download the iOS profile or Android CA certificate."
     },
     {
       "id": "settings",
-      "label": "HeroUI Themes",
-      "caption": "Nine HeroUI design themes, translucent glass blur, side-by-side or bottom inspector layouts, network conditioning profiles, SOCKS5/HTTP upstream chaining, and instant 5-language switching."
+      "label": "Settings",
+      "caption": "Move the inspector to the side or bottom, simulate a slow connection or configure an upstream proxy."
     }
   ],
-  "stack_pills": [
-    "Rust + GPUI (120fps)",
-    "HTTP/2 & TLS 1.3 MITM",
-    "WSS · SSE · GraphQL · gRPC",
-    "Apple Silicon (arm64)",
-    "Rules-as-Code TOML",
-    "Built-in AI MCP Server"
-  ],
-  "features_title": "Built for serious production debugging.",
-  "features_subtitle": "Everything modern backend, mobile, and AI engineers reach for daily — compiled to a tiny native binary with predictable memory.",
+  "features_title": "Debug live traffic.",
+  "timing_title": "Sample request timing",
+  "timing_download": "Download",
+  "features_subtitle": "Trace a slow response, reproduce a failure or check what changed between API versions.",
   "features": [
     {
-      "title": "HTTP/2, WSS, SSE & AI Streams",
-      "desc": "Full ALPN HTTP/2 MITM proxy, live WebSocket frame timeline, and automatic OpenAI, Anthropic, and Gemini SSE token & tool-call reassembly with TTFT metrics."
+      "title": "Live streams",
+      "desc": "Follow HTTP/2 requests and WebSocket frames. For AI responses over SSE, inspect tool calls and measure time to first token."
     },
     {
-      "title": "Zero-OOM Streaming Engine",
-      "desc": "Large media downloads and binary payloads (>8 MB) stream straight through with bounded memory previews so gigabyte transfers never stall your desktop."
+      "title": "Large transfers",
+      "desc": "JetMan streams large binary responses through the proxy and keeps a limited preview in memory."
     },
     {
-      "title": "Deep Protocol Decoders",
-      "desc": "Automatic JWT claims & expiry cards, GraphQL query/variable parsing, schema-less gRPC/Protobuf wire decoding, Query/Cookie/Multipart tables, and inline image previews."
+      "title": "Payload decoding",
+      "desc": "Check JWT expiry, inspect GraphQL variables and read Protobuf fields in gRPC messages without a .proto file."
     },
     {
-      "title": "Breakpoints, Map Local & Load Replay",
-      "desc": "Pause and live-edit in-flight requests or responses, mock endpoints from disk or inline JSON, chain SOCKS5/HTTP upstreams, and benchmark endpoints with P50/P95/Max percentiles."
+      "title": "Breakpoints and replay",
+      "desc": "Pause a request to edit it, serve a mock response from disk or replay requests in parallel to measure P95 latency."
     },
     {
-      "title": "Real iOS & Android Onboarding",
-      "desc": "Built-in LAN portal serves 365-day Apple/Android-compliant Root CA profiles via QR code, plus SSL Pinning bypass lists so cert-pinned apps never break."
+      "title": "Mobile HTTPS",
+      "desc": "Inspect iOS and Android traffic from apps that trust JetMan’s CA. Exclude hosts that use certificate pinning from TLS interception."
     },
     {
-      "title": "Session Portability & Schema Diff",
-      "desc": "Save and share .jman archives, import/export HAR 1.2, copy as cURL / JS fetch() / Python requests, and diff baselines to catch recursive JSON schema drift."
+      "title": "Session comparison",
+      "desc": "Save .jman sessions, exchange HAR files and compare responses against a baseline to spot changes in JSON structure."
     }
   ],
-  "workflow_title": "Zero global noise. Instant targeted capture.",
-  "workflow_subtitle": "Capture a single terminal session or coexist smoothly with Clash/VPN proxies via automatic upstream chaining and panic-safe OS proxy restore.",
-  "workflow_link": "Read Targeted Capture guide →",
+  "workflow_title": "Capture one shell session.",
+  "workflow_subtitle": "Route requests from one terminal through JetMan without changing your system proxy.",
+  "workflow_link": "Read the targeted capture guide",
+  "workflow_url": "https://github.com/ultimatevegance/jetman#targeted-shell-capture",
+  "workflow_command": "Copy example request",
+  "copied": "Copied",
+  "copy_failed": "Copy failed. Copy the command manually.",
   "workflow_steps": [
-    "Copy the shell environment snippet from JetMan's toolbar to route only that terminal (curl, Node.js, Python, Go, Rust) through 127.0.0.1:8888 with automatic Root CA trust.",
-    "Inspect live HTTP/2 timing waterfalls, decoded JWTs, GraphQL operations, gRPC frames, and foldable JSON/Table bodies in real time.",
-    "Attach a live Breakpoint, generate a Map Local mock in one click, or save a baseline to detect API regressions and schema drift automatically."
+    "Click the terminal icon in JetMan’s toolbar to copy the proxy settings for your shell.",
+    "Paste and run the snippet in that shell, then send the example request.",
+    "Select the request in JetMan to check the status, timing and response body."
   ],
-  "download_title": "Install JetMan",
-  "download_subtitle": "Build from source to try the latest changes. Packages and SHA256 checksums for tagged versions appear on GitHub Releases.",
-  "build_source": "Build from source →",
+  "download_title": "Get JetMan",
+  "download_subtitle": "Build from source today. Prebuilt packages and SHA256 checksums will appear on GitHub Releases when available.",
+  "build_source": "Build from source",
   "build_source_url": "https://github.com/ultimatevegance/jetman#build-from-source",
   "downloads": [
     {
       "platform": "macOS (Apple Silicon)",
-      "detail": "Native Metal GPU binary · M1 / M2 / M3 / M4 (.dmg & .app.tar.gz)",
+      "detail": "Metal · .dmg / .app.tar.gz",
       "arch": "arm64",
       "action": "Releases",
       "href": "https://github.com/ultimatevegance/jetman/releases"
     },
     {
       "platform": "macOS (Intel)",
-      "detail": "Native macOS x86_64 bundle (.dmg & .app.tar.gz)",
+      "detail": "Metal · .dmg / .app.tar.gz",
       "arch": "x86_64",
       "action": "Releases",
       "href": "https://github.com/ultimatevegance/jetman/releases"
     },
     {
       "platform": "Windows",
-      "detail": "DirectX GPU-accelerated desktop binary (.zip)",
+      "detail": "DirectX · .zip",
       "arch": "x86_64",
       "action": "Releases",
       "href": "https://github.com/ultimatevegance/jetman/releases"
     },
     {
       "platform": "Linux",
-      "detail": "Vulkan / Wayland & X11 desktop tarball (.tar.gz)",
+      "detail": "Wayland / X11 · .tar.gz",
       "arch": "x86_64",
       "action": "Releases",
       "href": "https://github.com/ultimatevegance/jetman/releases"
     }
   ],
-  "faq_title": "Questions & answers",
-  "faq_subtitle": "Designed to stay fast, transparent, and safe on developer machines.",
+  "faq_title": "Frequently asked questions",
+  "faq_subtitle": "Proxy setup, device certificates and what to check before sharing a capture.",
   "faqs": [
     {
-      "q": "Can JetMan run alongside JetClash or other VPN/proxy tools?",
-      "a": "Yes. When you toggle System Proxy on macOS, JetMan snapshots your existing proxy (such as JetClash on 127.0.0.1:7890) and chains it as an HTTP or SOCKS5 upstream automatically — and restores your original settings on quit or crash recovery."
+      "q": "Can I keep my proxy or VPN?",
+      "a": "You can configure an HTTP or SOCKS5 proxy upstream of JetMan. On macOS, JetMan can reuse an existing system proxy such as JetClash. VPN routing depends on your configuration."
     },
     {
-      "q": "Does HTTPS decryption work on real iOS and Android devices?",
-      "a": "Yes. Open Mobile & CA, enable Allow LAN Connections, and scan the QR code from your phone. JetMan serves an iOS .mobileconfig profile and Android .crt certificate over LAN and dynamically signs 365-day leaf certificates with full SAN support."
+      "q": "How do I inspect HTTPS on iOS or Android?",
+      "a": "Allow LAN connections in JetMan. On the same network, scan the QR code, install and trust the CA, then set JetMan as your Wi-Fi proxy. Apps that pin certificates may reject the connection."
     },
     {
-      "q": "Are credentials or API keys leaked when exporting or using MCP?",
-      "a": "No. Secret redaction is enabled by default across cURL, JS fetch(), Python requests, HAR 1.2 exports, and the loopback-only local MCP server, masking Authorization, Cookie, Set-Cookie, and API key headers automatically."
+      "q": "What do exports and MCP redact?",
+      "a": "By default, HAR exports, copied cURL commands and the local MCP server mask headers such as Authorization and Cookie. Check URLs and bodies for secrets before sharing."
     },
     {
-      "q": "Why Rust and GPUI instead of Electron?",
-      "a": "HTTP debugging sessions frequently accumulate thousands of requests and multi-megabyte JSON/SSE payloads. GPUI renders directly on the GPU via Metal, DirectX, or Vulkan with uniform list virtualization, giving instant 120fps scrolling at a fraction of Electron's RAM."
+      "q": "Why Rust and GPUI?",
+      "a": "Rust handles proxy traffic and protocol decoding. GPUI uses the GPU to draw the interface and renders only the visible rows of long request lists."
     }
   ],
   "footer_copy": "JetMan · Open-source HTTP Debugger & Inspector crafted in Rust & GPUI.",
