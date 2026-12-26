@@ -21,7 +21,9 @@ All notable changes to **JetMan** will be documented in this file.
   - Auto-decoders for JWTs, Query Params, Cookies, `Set-Cookie` attributes, Form/Multipart data, GraphQL operations, schema-less gRPC/Protobuf wire format, LLM SSE streams, MCP JSON-RPC, and inline Image/PDF previews.
   - One-click Repeat (`⌘R`), Repeat Advanced concurrent load replay (`⌘⇧L`), and redacted export to cURL, JS `fetch()`, Python `requests`, and HAR 1.2.
   - Native `.jman` & `.har` session open/save dialogs, auto-restore across restarts, and Save Body to File.
-- **OS Safety & Distribution (`jetman-os`, `packaging/`, `.github/`)**:
+- **OS Safety, Multi-Language & Distribution (`jetman-os`, `jetman-i18n`, `packaging/`, `website/`, `.github/`)**:
+  - Data-driven 5-language localization (`English`, `简体中文`, `繁體中文`, `日本語`, `한국어`) with 100% key & placeholder parity tests.
+  - Native Apple Silicon (`arm64`) `JetMan.app` + `.dmg` bundler (`scripts/bundle-macos.sh`) with transparent squircle prism icon (`AppIcon.icns`).
   - Conflict-free macOS System Proxy with automatic prior-proxy upstream chaining, panic-hook restore, and stale backup recovery.
   - Physical Wi-Fi LAN IP detection skipping Clash TUN fake-IP ranges.
-  - Production macOS `JetMan.app` + `.dmg` bundler (`scripts/bundle-macos.sh`) and cross-platform GitHub Actions CI & Release workflows.
+  - Cross-platform GitHub Actions CI (`macOS Apple Silicon`, `Linux`, `Windows`), Release pipeline, and multi-language HeroUI GitHub Pages website.

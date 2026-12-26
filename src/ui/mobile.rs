@@ -251,122 +251,155 @@ impl JetMan {
                 .pb(px(24.))
                 .gap(px(12.))
                 .child(
-                    card(p)
-                        .p(px(14.))
-                        .flex_shrink_0()
-                        .child(
-                            row()
-                                .w_full()
-                                .min_w_0()
-                                .gap(px(12.))
-                                .child(
-                                    center()
-                                        .size(px(34.))
-                                        .rounded(px(p.radius.row.max(6.)))
-                                        .bg(p.green.alpha(0.14))
-                                        .flex_shrink_0()
-                                        .child(icon(Icon::Shield, 18., p.green)),
-                                )
-                                .child(
-                                    col()
-                                        .flex_1()
-                                        .min_w_0()
-                                        .gap(px(2.))
-                                        .child(strong(
-                                            "One Root CA Unlocks HTTPS, WSS (WebSocket) & SSE / LLM Streams",
-                                            13.5,
-                                            p.ink,
-                                        ))
-                                        .child(text(
-                                            "JetMan signs Apple/Android-compliant 365-day leaf certificates on the fly. Trusting this local CA once decrypts HTTPS REST, WSS realtime sockets, and SSE streams.",
-                                            12.,
-                                            p.muted,
-                                        )),
-                                )
-                                .child(badge("365d Leaf Certs", p.green, p)),
-                        ),
+                    card(p).p(px(14.)).flex_shrink_0().child(
+                        row()
+                            .w_full()
+                            .min_w_0()
+                            .gap(px(12.))
+                            .child(
+                                center()
+                                    .size(px(34.))
+                                    .rounded(px(p.radius.row.max(6.)))
+                                    .bg(p.green.alpha(0.14))
+                                    .flex_shrink_0()
+                                    .child(icon(Icon::Shield, 18., p.green)),
+                            )
+                            .child(
+                                col()
+                                    .flex_1()
+                                    .min_w_0()
+                                    .gap(px(2.))
+                                    .child(strong(i18n::t("mobile.banner_title"), 13.5, p.ink))
+                                    .child(text(i18n::t("mobile.banner_desc"), 12., p.muted)),
+                            )
+                            .child(badge(i18n::t("mobile.leaf_badge"), p.green, p)),
+                    ),
                 )
                 .child(
-                    card(p)
-                        .p(px(16.))
-                        .flex_shrink_0()
-                        .child(
-                            row()
-                                .w_full()
-                                .min_w_0()
-                                .gap(px(16.))
-                                .items_start()
-                                .child(render_qr_card(&guide.portal_url, p))
-                                .child(
-                                    col()
-                                        .flex_1()
-                                        .min_w_0()
-                                        .gap(px(10.))
-                                        .child(
-                                            row()
-                                                .gap(px(10.))
-                                                .child(
-                                                    col()
-                                                        .flex_1()
-                                                        .min_w_0()
-                                                        .gap(px(2.))
-                                                        .child(strong("Allow LAN Connections (Wi-Fi Devices)", 13.5, p.ink))
-                                                        .child(text(
-                                                            if allow_lan {
-                                                                "Listening on 0.0.0.0 — phones on the same Wi-Fi can scan the QR code directly."
-                                                            } else {
-                                                                "Loopback only (127.0.0.1). Enable to accept proxy & portal connections from iOS/Android."
-                                                            },
-                                                            12.,
-                                                            if allow_lan { p.green } else { p.amber },
-                                                        )),
+                    card(p).p(px(16.)).flex_shrink_0().child(
+                        row()
+                            .w_full()
+                            .min_w_0()
+                            .gap(px(16.))
+                            .items_start()
+                            .child(render_qr_card(&guide.portal_url, p))
+                            .child(
+                                col()
+                                    .flex_1()
+                                    .min_w_0()
+                                    .gap(px(10.))
+                                    .child(
+                                        row()
+                                            .gap(px(10.))
+                                            .child(
+                                                col()
+                                                    .flex_1()
+                                                    .min_w_0()
+                                                    .gap(px(2.))
+                                                    .child(strong(
+                                                        i18n::t("mobile.allow_lan_title"),
+                                                        13.5,
+                                                        p.ink,
+                                                    ))
+                                                    .child(text(
+                                                        if allow_lan {
+                                                            i18n::t("mobile.allow_lan_on")
+                                                        } else {
+                                                            i18n::t("mobile.allow_lan_off")
+                                                        },
+                                                        12.,
+                                                        if allow_lan { p.green } else { p.amber },
+                                                    )),
+                                            )
+                                            .child(
+                                                p.hit(
+                                                    "toggle-allow-lan",
+                                                    "Toggle Allow LAN Connections",
                                                 )
-                                                .child(
-                                                    p.hit("toggle-allow-lan", "Toggle Allow LAN Connections")
-                                                        .child(switch(allow_lan, p))
-                                                        .on_click(cx.listener(|app, _, _, cx| {
-                                                            app.toggle_allow_lan(cx);
-                                                        })),
-                                                ),
-                                        )
-                                        .child(divider(p))
-                                        .child(info_pair("LAN Proxy", &lan_proxy_addr, p))
-                                        .child(info_pair("Cert Portal", &guide.portal_url, p))
-                                        .child(info_pair("Short Aliases", "http://jetman.local  ·  http://chls.pro/ssl", p))
-                                        .child(info_pair("SHA-256", &self.ca_fingerprint, p))
-                                        .child(
-                                            row()
-                                                .pt(px(2.))
-                                                .gap(px(8.))
-                                                .flex_wrap()
-                                                .child(
-                                                    action("copy-lan-proxy", "Copy LAN Proxy", Some(Icon::Copy), true, p)
-                                                        .on_click(cx.listener(move |app, _, _, cx| {
-                                                            cx.write_to_clipboard(ClipboardItem::new_string(lan_proxy_copy.clone()));
-                                                            app.notify_toast(
-                                                                format!("Copied LAN proxy {lan_proxy_copy}"),
-                                                                NoticeKind::Success,
-                                                                cx,
-                                                            );
-                                                        })),
+                                                .child(switch(allow_lan, p))
+                                                .on_click(cx.listener(|app, _, _, cx| {
+                                                    app.toggle_allow_lan(cx);
+                                                })),
+                                            ),
+                                    )
+                                    .child(divider(p))
+                                    .child(info_pair("LAN Proxy", &lan_proxy_addr, p))
+                                    .child(info_pair("Cert Portal", &guide.portal_url, p))
+                                    .child(info_pair(
+                                        "Short Aliases",
+                                        "http://jetman.local  ·  http://chls.pro/ssl",
+                                        p,
+                                    ))
+                                    .child(info_pair("SHA-256", &self.ca_fingerprint, p))
+                                    .child(
+                                        row()
+                                            .pt(px(2.))
+                                            .gap(px(8.))
+                                            .flex_wrap()
+                                            .child(
+                                                action(
+                                                    "copy-lan-proxy",
+                                                    i18n::t("mobile.copy_lan"),
+                                                    Some(Icon::Copy),
+                                                    true,
+                                                    p,
                                                 )
-                                                .child(
-                                                    action("copy-portal-url", "Copy Portal URL", Some(Icon::Globe), false, p)
-                                                        .on_click(cx.listener(move |app, _, _, cx| {
-                                                            cx.write_to_clipboard(ClipboardItem::new_string(portal_url_copy.clone()));
-                                                            app.notify_toast("Copied cert portal URL", NoticeKind::Success, cx);
-                                                        })),
+                                                .on_click(cx.listener(move |app, _, _, cx| {
+                                                    cx.write_to_clipboard(
+                                                        ClipboardItem::new_string(
+                                                            lan_proxy_copy.clone(),
+                                                        ),
+                                                    );
+                                                    app.notify_toast(
+                                                        format!(
+                                                            "Copied LAN proxy {lan_proxy_copy}"
+                                                        ),
+                                                        NoticeKind::Success,
+                                                        cx,
+                                                    );
+                                                })),
+                                            )
+                                            .child(
+                                                action(
+                                                    "copy-portal-url",
+                                                    i18n::t("mobile.copy_portal"),
+                                                    Some(Icon::Globe),
+                                                    false,
+                                                    p,
                                                 )
-                                                .child(
-                                                    action("refresh-lan-ip", "Refresh IP", Some(Icon::Refresh), false, p)
-                                                        .on_click(cx.listener(|app, _, _, cx| {
-                                                            app.lan_ip = detect_lan_ipv4();
-                                                            app.notify_toast("Refreshed LAN IP", NoticeKind::Info, cx);
-                                                        })),
-                                                ),
-                                        ),
-                                ),
-                        ),
+                                                .on_click(cx.listener(move |app, _, _, cx| {
+                                                    cx.write_to_clipboard(
+                                                        ClipboardItem::new_string(
+                                                            portal_url_copy.clone(),
+                                                        ),
+                                                    );
+                                                    app.notify_toast(
+                                                        "Copied cert portal URL",
+                                                        NoticeKind::Success,
+                                                        cx,
+                                                    );
+                                                })),
+                                            )
+                                            .child(
+                                                action(
+                                                    "refresh-lan-ip",
+                                                    i18n::t("mobile.refresh_ip"),
+                                                    Some(Icon::Refresh),
+                                                    false,
+                                                    p,
+                                                )
+                                                .on_click(cx.listener(|app, _, _, cx| {
+                                                    app.lan_ip = detect_lan_ipv4();
+                                                    app.notify_toast(
+                                                        "Refreshed LAN IP",
+                                                        NoticeKind::Info,
+                                                        cx,
+                                                    );
+                                                })),
+                                            ),
+                                    ),
+                            ),
+                    ),
                 )
                 .child(plat_tabs)
                 .child(platform_detail.flex_shrink_0()),

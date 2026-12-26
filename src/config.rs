@@ -15,13 +15,6 @@ pub enum Appearance {
 
 impl Appearance {
     pub const ALL: [Self; 3] = [Self::System, Self::Light, Self::Dark];
-    pub fn label(self) -> &'static str {
-        match self {
-            Self::System => "System",
-            Self::Light => "Light",
-            Self::Dark => "Dark",
-        }
-    }
 }
 
 #[derive(Default, Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
@@ -78,6 +71,8 @@ impl DesignTheme {
 pub struct Preferences {
     #[serde(default)]
     pub appearance: Appearance,
+    #[serde(default = "default_language")]
+    pub language: String,
     #[serde(default)]
     pub design_theme: DesignTheme,
     #[serde(default = "default_glass")]
@@ -121,6 +116,9 @@ pub struct Preferences {
 fn default_glass() -> u8 {
     18
 }
+fn default_language() -> String {
+    "system".into()
+}
 fn default_true() -> bool {
     true
 }
@@ -151,6 +149,7 @@ impl Default for Preferences {
     fn default() -> Self {
         Self {
             appearance: Appearance::System,
+            language: default_language(),
             design_theme: DesignTheme::Default,
             glass: default_glass(),
             window_blur: true,

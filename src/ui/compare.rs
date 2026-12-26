@@ -8,22 +8,22 @@ impl JetMan {
         let report = compare_sessions(baseline, &current);
 
         let top = row()
-            .gap(px(8.))
+            .w_full()
+            .min_w_0()
+            .gap(px(12.))
+            .flex_wrap()
             .child(
                 col()
+                    .flex_1()
+                    .min_w_0()
                     .gap(px(2.))
-                    .child(strong("Baseline & Schema Drift Diff", 14., p.ink))
-                    .child(text(
-                        "Save a baseline session, run your updated build, and detect status regressions, latency spikes, and JSON schema drift automatically.",
-                        12.,
-                        p.muted,
-                    )),
+                    .child(strong(i18n::t("compare.empty_title"), 14., p.ink))
+                    .child(text(i18n::t("compare.empty_desc"), 12., p.muted)),
             )
-            .child(spacer())
             .child(
                 action(
                     "save-baseline",
-                    format!("Save Baseline ({} reqs)", current.len()),
+                    format!("{} ({})", i18n::t("compare.save_baseline"), current.len()),
                     Some(Icon::Check),
                     true,
                     p,
@@ -44,13 +44,14 @@ impl JetMan {
         if baseline.is_empty() {
             return col()
                 .flex_1()
+                .min_w_0()
                 .p(px(16.))
                 .gap(px(12.))
                 .child(top)
                 .child(empty_state(
                     Icon::Compare,
-                    "No baseline snapshot yet",
-                    "Capture traffic (or load the sample session in Traffic), click 'Save Baseline', then replay/capture new traffic to inspect Schema & Timing Drift.",
+                    i18n::t("compare.empty_title"),
+                    i18n::t("compare.empty_desc"),
                     p,
                 ));
         }

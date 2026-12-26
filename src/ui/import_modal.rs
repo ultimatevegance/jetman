@@ -33,26 +33,20 @@ impl JetMan {
                                 .border_color(p.line)
                                 .bg(p.soft)
                                 .child(icon(Icon::Paste, 16., p.blue))
-                                .child(strong("Import HAR 1.2 or cURL", 14., p.ink))
+                                .child(strong(i18n::t("modal.import.title"), 14., p.ink))
                                 .child(spacer())
-                                .child(
-                                    tool("imp-close", "Close (Esc)", Icon::X, p).on_click(
-                                        cx.listener(|app, _, _, cx| {
-                                            app.import_open = false;
-                                            cx.notify();
-                                        }),
-                                    ),
-                                ),
+                                .child(tool("imp-close", "Close (Esc)", Icon::X, p).on_click(
+                                    cx.listener(|app, _, _, cx| {
+                                        app.import_open = false;
+                                        cx.notify();
+                                    }),
+                                )),
                         )
                         .child(
                             col()
                                 .p(px(16.))
                                 .gap(px(10.))
-                                .child(text(
-                                    "Paste a HAR 1.2 JSON export (from Chrome DevTools, Charles, Proxyman, or JetMan) to load into Traffic, or paste a `curl ...` command to load straight into Compose.",
-                                    12.,
-                                    p.muted,
-                                ))
+                                .child(text(i18n::t("modal.import.desc"), 12., p.muted))
                                 .child(
                                     div()
                                         .h(px(220.))
@@ -80,35 +74,52 @@ impl JetMan {
                                 .child(
                                     action(
                                         "imp-clip",
-                                        "Paste from Clipboard",
+                                        i18n::t("modal.import.paste_clip"),
                                         Some(Icon::Paste),
                                         false,
                                         p,
                                     )
-                                    .on_click(cx.listener(|app, _, w, cx| {
-                                        if let Some(item) = cx.read_from_clipboard()
-                                            && let Some(text) = item.text()
-                                        {
-                                            app.import_input.update(cx, |s, cx| {
-                                                s.set_value(text, w, cx);
-                                            });
-                                        }
-                                    })),
+                                    .on_click(cx.listener(
+                                        |app, _, w, cx| {
+                                            if let Some(item) = cx.read_from_clipboard()
+                                                && let Some(text) = item.text()
+                                            {
+                                                app.import_input.update(cx, |s, cx| {
+                                                    s.set_value(text, w, cx);
+                                                });
+                                            }
+                                        },
+                                    )),
                                 )
                                 .child(spacer())
                                 .child(
-                                    action("imp-cancel", "Cancel", None, false, p).on_click(
-                                        cx.listener(|app, _, _, cx| {
+                                    action(
+                                        "imp-cancel",
+                                        i18n::t("modal.import.cancel"),
+                                        None,
+                                        false,
+                                        p,
+                                    )
+                                    .on_click(cx.listener(
+                                        |app, _, _, cx| {
                                             app.import_open = false;
                                             cx.notify();
-                                        }),
-                                    ),
+                                        },
+                                    )),
                                 )
                                 .child(
-                                    action("imp-go", "Import", Some(Icon::Check), true, p)
-                                        .on_click(cx.listener(|app, _, w, cx| {
+                                    action(
+                                        "imp-go",
+                                        i18n::t("modal.import.submit"),
+                                        Some(Icon::Check),
+                                        true,
+                                        p,
+                                    )
+                                    .on_click(cx.listener(
+                                        |app, _, w, cx| {
                                             app.submit_import(w, cx);
-                                        })),
+                                        },
+                                    )),
                                 ),
                         ),
                 ),

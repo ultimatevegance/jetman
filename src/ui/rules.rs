@@ -4,67 +4,95 @@ use crate::config::rules_file_path;
 impl JetMan {
     pub(super) fn render_rules(&self, p: Palette, cx: &Context<Self>) -> Div {
         let rules_path = rules_file_path(&self.root);
+        let rules_path_display = display_home_path(&rules_path);
         let toml_text = self
             .rules
             .to_toml_pretty()
             .unwrap_or_else(|e| format!("# Serialization error: {e}"));
 
-        let toolbar = row()
-            .gap(px(8.))
+        let toolbar = col()
+            .w_full()
+            .min_w_0()
+            .gap(px(10.))
+            .flex_shrink_0()
             .child(
                 col()
+                    .w_full()
+                    .min_w_0()
                     .gap(px(2.))
-                    .child(strong("Rules-as-Code Engine", 14., p.ink))
-                    .child(mono(rules_path.display().to_string(), 11., p.muted)),
-            )
-            .child(spacer())
-            .child(
-                action(
-                    "rules-toggle-view",
-                    if self.rules_show_toml {
-                        "Visual Rules"
-                    } else {
-                        "View .jetman.toml"
-                    },
-                    Some(Icon::Code),
-                    false,
-                    p,
-                )
-                .on_click(cx.listener(|app, _, _, cx| {
-                    app.rules_show_toml = !app.rules_show_toml;
-                    cx.notify();
-                })),
+                    .child(strong(i18n::t("nav.rules"), 14., p.ink))
+                    .child(mono(rules_path_display, 11., p.muted).truncate()),
             )
             .child(
-                action("rules-new", "New Rule", Some(Icon::Plus), true, p)
-                    .on_click(cx.listener(|app, _, w, cx| app.open_new_rule_editor(w, cx))),
-            )
-            .child(
-                action(
-                    "rules-test-bp",
-                    "Try Breakpoint",
-                    Some(Icon::Pause),
-                    false,
-                    p,
-                )
-                .on_click(cx.listener(|app, _, w, cx| app.trigger_demo_breakpoint(w, cx))),
-            )
-            .child(
-                action("rules-reload", "Reload File", Some(Icon::Refresh), false, p)
-                    .on_click(cx.listener(|app, _, _, cx| app.reload_rules_from_disk(cx))),
-            )
-            .child(
-                action("rules-copy-toml", "Copy TOML", Some(Icon::Copy), false, p).on_click(
-                    cx.listener(move |app, _, _, cx| {
-                        let text = app.rules.to_toml_pretty().unwrap_or_default();
-                        cx.write_to_clipboard(ClipboardItem::new_string(text));
-                        app.notify_toast(
-                            "Copied rules.jetman.toml to clipboard",
-                            NoticeKind::Success,
-                            cx,
-                        );
-                    }),
-                ),
+                row()
+                    .w_full()
+                    .gap(px(8.))
+                    .flex_wrap()
+                    .child(
+                        action(
+                            "rules-new",
+                            i18n::t("rules.new_rule"),
+                            Some(Icon::Plus),
+                            true,
+                            p,
+                        )
+                        .on_click(cx.listener(|app, _, w, cx| app.open_new_rule_editor(w, cx))),
+                    )
+                    .child(
+                        action(
+                            "rules-test-bp",
+                            i18n::t("rules.demo_bp"),
+                            Some(Icon::Pause),
+                            false,
+                            p,
+                        )
+                        .on_click(cx.listener(|app, _, w, cx| app.trigger_demo_breakpoint(w, cx))),
+                    )
+                    .child(
+                        action(
+                            "rules-toggle-view",
+                            if self.rules_show_toml {
+                                i18n::t("rules.view_list")
+                            } else {
+                                i18n::t("rules.view_toml")
+                            },
+                            Some(Icon::Code),
+                            false,
+                            p,
+                        )
+                        .on_click(cx.listener(|app, _, _, cx| {
+                            app.rules_show_toml = !app.rules_show_toml;
+                            cx.notify();
+                        })),
+                    )
+                    .child(
+                        action(
+                            "rules-reload",
+                            i18n::t("rules.reload"),
+                            Some(Icon::Refresh),
+                            false,
+                            p,
+                        )
+                        .on_click(cx.listener(|app, _, _, cx| app.reload_rules_from_disk(cx))),
+                    )
+                    .child(
+                        action(
+                            "rules-copy-toml",
+                            i18n::t("rules.copy_toml"),
+                            Some(Icon::Copy),
+                            false,
+                            p,
+                        )
+                        .on_click(cx.listener(move |app, _, _, cx| {
+                            let text = app.rules.to_toml_pretty().unwrap_or_default();
+                            cx.write_to_clipboard(ClipboardItem::new_string(text));
+                            app.notify_toast(
+                                "Copied rules.jetman.toml to clipboard",
+                                NoticeKind::Success,
+                                cx,
+                            );
+                        })),
+                    ),
             );
 
         let body = if self.rules_show_toml {

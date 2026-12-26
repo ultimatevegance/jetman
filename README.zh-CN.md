@@ -1,0 +1,93 @@
+<h1>
+  <img src="docs/jetman.png" width="40" align="absmiddle" alt="">
+  JetMan
+</h1>
+
+[English](README.md) · **简体中文** · [官方网站](https://ultimatevegance.github.io/jetman/zh-CN/) · [版本下载](https://github.com/ultimatevegance/jetman/releases)
+
+[![CI](https://github.com/ultimatevegance/jetman/actions/workflows/ci.yml/badge.svg)](https://github.com/ultimatevegance/jetman/actions/workflows/ci.yml)
+[![Pages](https://github.com/ultimatevegance/jetman/actions/workflows/pages.yml/badge.svg)](https://github.com/ultimatevegance/jetman/actions/workflows/pages.yml)
+[![License: MIT](https://img.shields.io/badge/License-MIT-blue.svg)](LICENSE)
+
+一款基于 **Rust + GPUI**、采用 **HeroUI** 设计风格打造的原生高性能 **HTTP 调试与抓包工具**。全面吸收 **Proxyman** 的现代交互体验与 **Charles** 的深度调试能力，支持 HTTP/2 中间人解密、实时断点改包、Map Local、GraphQL / gRPC / JWT 自动解码、AI SSE 流式解析以及 iOS/Android 真机一键配证，并原生优化支持 **Apple Silicon (`arm64`)**。
+
+<p align="center">
+  <img src="docs/shots/traffic-dark-zh.png" alt="JetMan 流量工作台与 JSON/Table 检查器" width="100%">
+</p>
+
+## 核心特性
+
+- **原生 GPU 极致性能（`Rust + GPUI`）**：120fps 虚拟滚动流量列表，彻底告别 Electron 内存膨胀；大于 8MB 的大文件与媒体流自动走零 OOM 流式直通转发。
+- **全现代协议栈覆盖**：HTTP/1.1 与 **HTTP/2 (ALPN)** TLS 1.3 MITM 解密、**WebSocket (WSS/WS)** 双向帧时间线、**SSE / AI 大模型流**（OpenAI / Anthropic / Gemini 文本拼装、工具调用与 TTFT 耗时）、**GraphQL**、无需 `.proto` 的 **gRPC / Protobuf** 线缆解码及 **MCP JSON-RPC 2.0**。
+- **深度检查器与多列排序工作台**：可折叠语法高亮 JSON 与 Table 双模视图、自动解码 **JWT**、Query/Cookie/Set-Cookie/Form/Multipart 表格、图片内联预览、支持 `Shift+Click` 多列组合排序与上下/左右自由拖拽分栏。
+- **代码化规则引擎（`rules.jetman.toml`）与实时断点**：支持 Map Local、Map Remote、透明解压的正则响应体改写、请求/响应头注入、延迟限速以及实时拦截编辑的交互式断点，完整记录 Before → After 变更 Diff。
+- **弱网模拟与上游代理级联**：内置 Wi-Fi / 4G LTE / 3G / 2G / 10% 丢包等全局弱网配置，支持 HTTP/HTTPS 与 **SOCKS5/SOCKS5h（含认证）** 上游级联，支持 SSL Pinning 域名绕过，并与 JetClash 等代理工具安全共存（退出或崩溃自动恢复系统代理）。
+- **iOS / Android 真机一键配证**：内置局域网配证门户与二维码，一键下载安装 Apple `.mobileconfig` 与 Android `.crt` 根证书，动态签发 365 天规范叶子证书。
+- **会话归档、并发重放与多语言**：支持 `.jman` 会话归档、HAR 1.2 导入导出、复制为 cURL / JS `fetch()` / Python `requests`、高并发 **Repeat Advanced** 压测统计（`Min/Avg/P50/P95/Max`）、接口基准 Schema 漂移对比、内置脱敏本地 **AI MCP Server**，以及 5 国语言即时热切换（`English`、`简体中文`、`繁體中文`、`日本語`、`한국어`）。
+
+<table>
+  <tr>
+    <td><img src="docs/shots/compose-dark-zh.png" alt="请求构建与重放" width="100%"></td>
+    <td><img src="docs/shots/mobile-dark-zh.png" alt="移动端扫码配证" width="100%"></td>
+    <td><img src="docs/shots/settings-dark-zh.png" alt="HeroUI 主题与多语言设置" width="100%"></td>
+  </tr>
+  <tr>
+    <td align="center"><b>请求构建器与并发压测</b></td>
+    <td align="center"><b>iOS / Android 扫码配证</b></td>
+    <td align="center"><b>9 套 HeroUI 主题与 5 国语言</b></td>
+  </tr>
+</table>
+
+## 下载安装
+
+前往 [GitHub Releases](https://github.com/ultimatevegance/jetman/releases) 下载对应平台的原生安装包（均附带 `SHA256SUMS`）：
+
+| 平台 | 架构 | 安装包 |
+|---|---|---|
+| **macOS (Apple Silicon)** | `arm64` (M1 / M2 / M3 / M4) | `JetMan-v*-macos-arm64.dmg` / `.app.tar.gz` |
+| **macOS (Intel)** | `x86_64` | `JetMan-v*-macos-x86_64.dmg` / `.app.tar.gz` |
+| **Windows** | `x86_64` | `JetMan-v*-windows-x86_64.zip` |
+| **Linux** | `x86_64` | `JetMan-v*-linux-x86_64.tar.gz` |
+
+## 定向终端精准抓包
+
+不想开启全局代理引入干扰流量？点击 JetMan 顶部工具栏的终端图标（或 `设置 → 代理`），即可一键复制适配 `zsh`/`bash`、`fish`、`PowerShell` 的作用域抓包命令：
+
+```bash
+export HTTP_PROXY="http://127.0.0.1:8888" HTTPS_PROXY="http://127.0.0.1:8888" \
+  SSL_CERT_FILE="$HOME/Library/Application Support/app.justus.JetMan/ca/jetman-root-ca.pem" \
+  NODE_EXTRA_CA_CERTS="$HOME/Library/Application Support/app.justus.JetMan/ca/jetman-root-ca.pem" \
+  REQUESTS_CA_BUNDLE="$HOME/Library/Application Support/app.justus.JetMan/ca/jetman-root-ca.pem"
+```
+
+## 从源码构建
+
+需要 Rust `1.88+`（2024 edition）。
+
+```bash
+git clone https://github.com/ultimatevegance/jetman.git
+cd jetman
+cargo test --workspace
+cargo run --release
+```
+
+在 macOS 上构建原生 Apple Silicon `.app` 与 `.dmg` 安装包：
+
+```bash
+bash scripts/bundle-macos.sh
+```
+
+## Workspace 架构
+
+| Crate | 职责 |
+|---|---|
+| `crates/jetman-core` | 请求/响应数据模型、结构化过滤 DSL、10 维度多列排序存储、JWT/GraphQL/gRPC/媒体/SSE 解码器、HAR/cURL/JS/Python 导出、`.jman` 会话归档、JSON Schema 漂移对比 |
+| `crates/jetman-proxy` | 异步 HTTP/1.1 + HTTP/2 MITM 代理、本地根 CA 与 `.mobileconfig` 生成、零 OOM 流式直通、WebSocket 解析、SOCKS5/HTTP 上游级联、弱网限速、并发重放与本地 MCP 服务 |
+| `crates/jetman-rules` | 声明式 `rules.jetman.toml` 引擎（Map Local/Remote、响应体改写、Header 注入、阻断、限速、交互式断点）与变更追踪 |
+| `crates/jetman-os` | 崩溃安全的 macOS 系统代理管理与自动级联、局域网 IP 检测、客户端进程归属与定向抓包命令生成 |
+| `crates/jetman-i18n` | 数据驱动的多语言词条引擎（`en`、`zh-CN`、`zh-TW`、`ja`、`ko`），单元测试强制校验 100% 键名与占位符一致性 |
+| `src/` | GPUI + HeroUI 桌面端工作台（流量、构建器、规则、对比、移动端与证书、设置） |
+
+## 开源协议
+
+[MIT](LICENSE)

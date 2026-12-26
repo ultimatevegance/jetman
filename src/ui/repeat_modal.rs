@@ -25,11 +25,7 @@ impl JetMan {
                 .p(px(10.))
                 .rounded(px(p.radius.row))
                 .bg(p.amber.alpha(0.10))
-                .child(text(
-                    "Select an HTTP request in Traffic first to run Repeat Advanced.",
-                    12.,
-                    p.amber,
-                ))
+                .child(text(i18n::t("modal.repeat.select_first"), 12., p.amber))
         };
 
         let field_box = |label: &'static str, state: &Entity<InputState>| {
@@ -102,9 +98,9 @@ impl JetMan {
                         .gap(px(8.))
                         .child(strong(
                             if st.done {
-                                "Batch Completed"
+                                i18n::t("modal.repeat.batch_done")
                             } else {
-                                "Running Load Batch…"
+                                i18n::t("modal.repeat.batch_running")
                             },
                             12.5,
                             p.ink,
@@ -168,14 +164,15 @@ impl JetMan {
                                 .border_color(p.line)
                                 .gap(px(8.))
                                 .child(icon(Icon::Bolt, 16., p.blue))
-                                .child(strong("Repeat Advanced (Concurrent Replay)", 14., p.ink))
+                                .child(strong(i18n::t("modal.repeat.title"), 14., p.ink))
                                 .child(spacer())
-                                .child(tool("repeat-close", "Close (Esc)", Icon::X, p).on_click(
-                                    cx.listener(|app, _, _, cx| {
-                                        app.repeat_open = false;
-                                        cx.notify();
-                                    }),
-                                )),
+                                .child(
+                                    tool("repeat-close", i18n::t("modal.repeat.close"), Icon::X, p)
+                                        .on_click(cx.listener(|app, _, _, cx| {
+                                            app.repeat_open = false;
+                                            cx.notify();
+                                        })),
+                                ),
                         )
                         .child(
                             col()
@@ -186,19 +183,22 @@ impl JetMan {
                                     row()
                                         .gap(px(10.))
                                         .child(field_box(
-                                            "Iterations (1–500)",
+                                            i18n::t("modal.repeat.iterations"),
                                             &self.repeat_iter_input,
                                         ))
                                         .child(field_box(
-                                            "Concurrency (1–50)",
+                                            i18n::t("modal.repeat.concurrency"),
                                             &self.repeat_conc_input,
                                         ))
-                                        .child(field_box("Delay (ms)", &self.repeat_delay_input)),
+                                        .child(field_box(
+                                            i18n::t("modal.repeat.delay"),
+                                            &self.repeat_delay_input,
+                                        )),
                                 )
                                 .child(
                                     row()
                                         .gap(px(6.))
-                                        .child(text("Presets:", 11.5, p.muted))
+                                        .child(text(i18n::t("modal.repeat.presets"), 11.5, p.muted))
                                         .child(preset_btn("rp-10-3", "10 × 3", "10", "3"))
                                         .child(preset_btn("rp-25-5", "25 × 5", "25", "5"))
                                         .child(preset_btn("rp-50-10", "50 × 10", "50", "10"))
@@ -214,22 +214,31 @@ impl JetMan {
                                 .border_color(p.line)
                                 .bg(p.soft)
                                 .gap(px(8.))
-                                .child(text(
-                                    "All replayed requests are captured live in Traffic.",
-                                    11.5,
-                                    p.muted,
-                                ))
+                                .child(text(i18n::t("modal.repeat.hint"), 11.5, p.muted))
                                 .child(spacer())
-                                .child(action("repeat-cancel", "Close", None, false, p).on_click(
-                                    cx.listener(|app, _, _, cx| {
-                                        app.repeat_open = false;
-                                        cx.notify();
-                                    }),
-                                ))
+                                .child(
+                                    action(
+                                        "repeat-cancel",
+                                        i18n::t("modal.repeat.close"),
+                                        None,
+                                        false,
+                                        p,
+                                    )
+                                    .on_click(cx.listener(
+                                        |app, _, _, cx| {
+                                            app.repeat_open = false;
+                                            cx.notify();
+                                        },
+                                    )),
+                                )
                                 .child(
                                     action(
                                         "repeat-start",
-                                        if running { "Running…" } else { "Run Batch" },
+                                        if running {
+                                            i18n::t("modal.repeat.running")
+                                        } else {
+                                            i18n::t("modal.repeat.run")
+                                        },
                                         Some(Icon::Play),
                                         true,
                                         p,

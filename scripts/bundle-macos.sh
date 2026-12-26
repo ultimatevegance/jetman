@@ -57,6 +57,10 @@ if [[ ! -f "$BIN_PATH" ]]; then
   exit 1
 fi
 
+if command -v lipo >/dev/null 2>&1; then
+  echo "==> Binary architecture: $(lipo -info "$BIN_PATH")"
+fi
+
 DIST_DIR="$ROOT_DIR/dist"
 APP_BUNDLE="$DIST_DIR/JetMan.app"
 rm -rf "$APP_BUNDLE"
@@ -67,34 +71,33 @@ chmod +x "$APP_BUNDLE/Contents/MacOS/jetman"
 sed "s/__VERSION__/${VERSION}/g" "$ROOT_DIR/packaging/macos/Info.plist" > "$APP_BUNDLE/Contents/Info.plist"
 printf 'APPL????' > "$APP_BUNDLE/Contents/PkgInfo"
 
-# Generate multi-resolution macOS AppIcon.icns from assets/mark.svg
+# Use checked-in AppIcon.icns (guaranteed in headless CI), or regenerate from assets/mark.svg
 ICON_TMP="$(mktemp -d)"
 trap 'rm -rf "$ICON_TMP"' EXIT
-ICONSET="$ICON_TMP/AppIcon.iconset"
-mkdir -p "$ICONSET"
-
-BASE_PNG=""
-if command -v qlmanage >/dev/null 2>&1; then
-  qlmanage -t -s 1024 -o "$ICON_TMP" "$ROOT_DIR/assets/mark.svg" >/dev/null 2>&1 || true
-  if [[ -f "$ICON_TMP/mark.svg.png" ]]; then
-    BASE_PNG="$ICON_TMP/mark.svg.png"
-  fi
-fi
-if [[ -z "$BASE_PNG" ]] && command -v rsvg-convert >/dev/null 2>&1; then
-  rsvg-convert -w 1024 -h 1024 "$ROOT_DIR/assets/mark.svg" -o "$ICON_TMP/mark.png"
-  BASE_PNG="$ICON_TMP/mark.png"
-fi
-
-if [[ -n "$BASE_PNG" ]] && command -v sips >/dev/null 2>&1 && command -v iconutil >/dev/null 2>&1; then
-  for sz in 16 32 128 256 512; do
-    sz2=$((sz * 2))
-    sips -z "$sz" "$sz" "$BASE_PNG" --out "$ICONSET/icon_${sz}x${sz}.png" >/dev/null
-    sips -z "$sz2" "$sz2" "$BASE_PNG" --out "$ICONSET/icon_${sz}x${sz}@2x.png" >/dev/null
-  done
-  iconutil -c icns "$ICONSET" -o "$APP_BUNDLE/Contents/Resources/AppIcon.icns"
-  echo "==> Generated AppIcon.icns"
+if [[ -f "$ROOT_DIR/packaging/macos/AppIcon.icns" ]]; then
+  cp "$ROOT_DIR/packaging/macos/AppIcon.icns" "$APP_BUNDLE/Contents/Resources/AppIcon.icns"
+  echo "==> Embedded packaging/macos/AppIcon.icns"
 else
-  echo "==> Warning: skipped AppIcon.icns generation (sips/iconutil/qlmanage unavailable)"
+  ICONSET="$ICON_TMP/AppIcon.iconset"
+  mkdir -p "$ICONSET"
+  BASE_PNG=""
+  if command -v qlmanage >/dev/null 2>&1; then
+    qlmanage -t -s 1024 -o "$ICON_TMP" "$ROOT_DIR/assets/mark.svg" >/dev/null 2>&1 || true
+    [[ -f "$ICON_TMP/mark.svg.png" ]] && BASE_PNG="$ICON_TMP/mark.svg.png"
+  fi
+  if [[ -z "$BASE_PNG" ]] && command -v rsvg-convert >/dev/null 2>&1; then
+    rsvg-convert -w 1024 -h 1024 "$ROOT_DIR/assets/mark.svg" -o "$ICON_TMP/mark.png"
+    BASE_PNG="$ICON_TMP/mark.png"
+  fi
+  if [[ -n "$BASE_PNG" ]] && command -v sips >/dev/null 2>&1 && command -v iconutil >/dev/null 2>&1; then
+    for sz in 16 32 128 256 512; do
+      sz2=$((sz * 2))
+      sips -z "$sz" "$sz" "$BASE_PNG" --out "$ICONSET/icon_${sz}x${sz}.png" >/dev/null
+      sips -z "$sz2" "$sz2" "$BASE_PNG" --out "$ICONSET/icon_${sz}x${sz}@2x.png" >/dev/null
+    done
+    iconutil -c icns "$ICONSET" -o "$APP_BUNDLE/Contents/Resources/AppIcon.icns"
+    echo "==> Generated AppIcon.icns"
+  fi
 fi
 
 if command -v codesign >/dev/null 2>&1; then

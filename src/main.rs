@@ -1,6 +1,7 @@
 #![cfg_attr(all(windows, not(debug_assertions)), windows_subsystem = "windows")]
 
 mod config;
+mod demo;
 mod ui;
 mod worker;
 
@@ -72,7 +73,15 @@ fn main() -> anyhow::Result<()> {
         }));
     }
 
-    let prefs = Preferences::load(&root);
+    let mut prefs = Preferences::load(&root);
+    if let Ok(app_env) = std::env::var("JETMAN_APPEARANCE") {
+        match app_env.to_ascii_lowercase().as_str() {
+            "light" => prefs.appearance = config::Appearance::Light,
+            "dark" => prefs.appearance = config::Appearance::Dark,
+            "system" => prefs.appearance = config::Appearance::System,
+            _ => {}
+        }
+    }
     let rules = load_or_init_rules(&root);
     let upstream = (!prefs.upstream_proxy.trim().is_empty()).then(|| prefs.upstream_proxy.clone());
 

@@ -41,7 +41,7 @@ impl JetMan {
                             row()
                                 .gap(px(8.))
                                 .flex_wrap()
-                                .child(strong("Latest Response", 13., p.ink))
+                                .child(strong(i18n::t("compose.latest_response"), 13., p.ink))
                                 .child(status_badge(ex.status, p))
                                 .child(mono(format_duration(ex.timing.total_ms), 11.5, p.blue))
                                 .child(mono(
@@ -63,7 +63,7 @@ impl JetMan {
                                 .child(
                                     action(
                                         "compose-open-traffic",
-                                        "Inspect in Traffic",
+                                        i18n::t("compose.inspect_in_traffic"),
                                         Some(Icon::Eye),
                                         false,
                                         p,
@@ -84,7 +84,7 @@ impl JetMan {
                     .child(
                         self.render_body_viewer(
                             "compose-res",
-                            "Response Body",
+                            i18n::t("inspector.res_body"),
                             &ex.response_body,
                             ex.content_type(),
                             &ex.path,
@@ -94,8 +94,12 @@ impl JetMan {
                         .flex_shrink_0(),
                     )
                     .child(
-                        traffic::headers_card("Response Headers", &ex.response_headers, p)
-                            .flex_shrink_0(),
+                        traffic::headers_card(
+                            i18n::t("inspector.res_headers"),
+                            &ex.response_headers,
+                            p,
+                        )
+                        .flex_shrink_0(),
                     )
             });
 
@@ -117,7 +121,7 @@ impl JetMan {
                                 .child(
                                     action(
                                         "compose-import",
-                                        "Import cURL",
+                                        i18n::t("compose.import_curl"),
                                         Some(Icon::Paste),
                                         false,
                                         p,
@@ -133,9 +137,9 @@ impl JetMan {
                                     action(
                                         "compose-send",
                                         if self.compose_sending {
-                                            "Sending…"
+                                            i18n::t("compose.sending")
                                         } else {
-                                            "Send Request"
+                                            i18n::t("compose.send")
                                         },
                                         Some(Icon::Compose),
                                         true,
@@ -169,7 +173,7 @@ impl JetMan {
                                     col()
                                         .flex_1()
                                         .gap(px(6.))
-                                        .child(strong("Headers", 12., p.muted))
+                                        .child(strong(i18n::t("compose.headers"), 12., p.muted))
                                         .child(
                                             div()
                                                 .h(px(130.))
@@ -190,7 +194,7 @@ impl JetMan {
                                     col()
                                         .flex_1()
                                         .gap(px(6.))
-                                        .child(strong("Body", 12., p.muted))
+                                        .child(strong(i18n::t("compose.body"), 12., p.muted))
                                         .child(
                                             div()
                                                 .h(px(130.))

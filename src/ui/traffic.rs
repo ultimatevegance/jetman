@@ -366,7 +366,7 @@ impl JetMan {
                     .gap(px(2.))
                     .child(filter_row(
                         "all",
-                        "All Traffic",
+                        i18n::t("tree.all"),
                         Icon::Globe,
                         self.store.len(),
                         self.domain_filter == DomainFilter::All
@@ -376,7 +376,7 @@ impl JetMan {
                     ))
                     .child(filter_row(
                         "pinned",
-                        "Pinned",
+                        i18n::t("tree.pinned"),
                         Icon::Pin,
                         pinned_count,
                         self.domain_filter == DomainFilter::Pinned,
@@ -384,7 +384,7 @@ impl JetMan {
                     ))
                     .child(filter_row(
                         "mutated",
-                        "Rule Mutated",
+                        i18n::t("tree.mutated"),
                         Icon::Bolt,
                         mutated_count,
                         self.domain_filter == DomainFilter::Mutated,
@@ -398,8 +398,12 @@ impl JetMan {
                     .gap(px(3.))
                     .rounded(px(p.radius.pill))
                     .bg(p.soft)
-                    .child(mode_pill(TreeMode::Domains, "Domains", domain_count))
-                    .child(mode_pill(TreeMode::Apps, "Apps", app_count)),
+                    .child(mode_pill(
+                        TreeMode::Domains,
+                        i18n::t("tree.domains"),
+                        domain_count,
+                    ))
+                    .child(mode_pill(TreeMode::Apps, i18n::t("tree.apps"), app_count)),
             )
             .child(scroll("domain-tree").child(tree_list))
     }
@@ -497,18 +501,18 @@ impl JetMan {
     }
 
     fn sort_toolbar(&self, compact_cols: bool, p: Palette, cx: &Context<Self>) -> Div {
-        const PRESETS: [(SortColumn, &str); 7] = [
-            (SortColumn::Started, "Time"),
-            (SortColumn::Duration, "Duration"),
-            (SortColumn::Size, "Size"),
-            (SortColumn::ErrorsFirst, "Errors"),
-            (SortColumn::Host, "Host"),
-            (SortColumn::Client, "App"),
-            (SortColumn::Method, "Method"),
+        let presets: [(SortColumn, &str, &str); 7] = [
+            (SortColumn::Started, "time", i18n::t("sort.time")),
+            (SortColumn::Duration, "dur", i18n::t("sort.duration")),
+            (SortColumn::Size, "size", i18n::t("sort.size")),
+            (SortColumn::ErrorsFirst, "err", i18n::t("sort.errors")),
+            (SortColumn::Host, "host", i18n::t("sort.host")),
+            (SortColumn::Client, "app", i18n::t("sort.app")),
+            (SortColumn::Method, "method", i18n::t("sort.method")),
         ];
 
         let mut pills = row().gap(px(4.)).flex_wrap().min_w_0();
-        for (col_kind, label) in PRESETS {
+        for (col_kind, key_id, label) in presets {
             let match_info = self
                 .sort_keys
                 .iter()
@@ -519,8 +523,8 @@ impl JetMan {
             let multi = self.sort_keys.len() > 1;
             pills = pills.child(
                 p.hit(
-                    SharedString::from(format!("qsort-{label}")),
-                    format!("Sort by {label} (Shift+Click to stack multi-sort)"),
+                    SharedString::from(format!("qsort-{key_id}")),
+                    format!("{label} ({})", i18n::t("sort.multi_hint")),
                 )
                 .h(px(21.))
                 .px(px(7.))
@@ -591,24 +595,24 @@ impl JetMan {
             .border_color(p.line)
             .flex_shrink_0()
             .child(icon(Icon::Funnel, 12., p.muted))
-            .child(text("Sort", 11., p.muted))
+            .child(text(i18n::t("sort.label"), 11., p.muted))
             .child(pills)
             .child(spacer())
             .when_some(multi_chain, |s, chain| {
                 s.child(mono(chain, 10.5, p.blue).truncate())
             })
             .when(self.sort_keys.len() == 1 && !compact_cols, |s| {
-                s.child(mono("Shift+Click: multi-sort", 10.5, p.muted))
+                s.child(mono(i18n::t("sort.multi_hint"), 10.5, p.muted))
             })
             .when(!is_default, |s| {
                 s.child(
-                    p.hit("qsort-reset", "Reset sort to newest first")
+                    p.hit("qsort-reset", i18n::t("sort.reset"))
                         .h(px(20.))
                         .px(px(7.))
                         .rounded(px(p.radius.pill))
                         .bg(p.soft)
                         .hover(move |s| s.bg(p.hover))
-                        .child(text("Reset", 10.5, p.dim))
+                        .child(text(i18n::t("sort.reset"), 10.5, p.dim))
                         .on_click(cx.listener(|app, _, _, cx| app.reset_sort(cx))),
                 )
             })
@@ -629,7 +633,7 @@ impl JetMan {
             .flex_shrink_0()
             .child(self.sort_header_cell(
                 SortColumn::Started,
-                "Started",
+                i18n::t("sort.started"),
                 Some(ResizableCol::Started),
                 false,
                 p,
@@ -637,7 +641,7 @@ impl JetMan {
             ))
             .child(self.sort_header_cell(
                 SortColumn::Method,
-                "Method",
+                i18n::t("sort.method"),
                 Some(ResizableCol::Method),
                 false,
                 p,
@@ -645,7 +649,7 @@ impl JetMan {
             ))
             .child(self.sort_header_cell(
                 SortColumn::Status,
-                "Status",
+                i18n::t("sort.status"),
                 Some(ResizableCol::Status),
                 false,
                 p,
@@ -653,17 +657,24 @@ impl JetMan {
             ))
             .child(self.sort_header_cell(
                 SortColumn::Host,
-                "Host",
+                i18n::t("sort.host"),
                 Some(ResizableCol::Host),
                 false,
                 p,
                 cx,
             ))
-            .child(self.sort_header_cell(SortColumn::Path, "Path", None, false, p, cx))
+            .child(self.sort_header_cell(
+                SortColumn::Path,
+                i18n::t("sort.path"),
+                None,
+                false,
+                p,
+                cx,
+            ))
             .when(!compact_cols, |s| {
                 s.child(self.sort_header_cell(
                     SortColumn::Protocol,
-                    "Proto",
+                    i18n::t("sort.proto"),
                     Some(ResizableCol::Proto),
                     false,
                     p,
@@ -672,7 +683,7 @@ impl JetMan {
             })
             .child(self.sort_header_cell(
                 SortColumn::Duration,
-                "Duration",
+                i18n::t("sort.duration"),
                 Some(ResizableCol::Duration),
                 true,
                 p,
@@ -681,7 +692,7 @@ impl JetMan {
             .when(!compact_cols, |s| {
                 s.child(self.sort_header_cell(
                     SortColumn::Size,
-                    "Size",
+                    i18n::t("sort.size"),
                     Some(ResizableCol::Size),
                     true,
                     p,
@@ -691,14 +702,12 @@ impl JetMan {
 
         if ids.is_empty() {
             let empty_title = if self.store.is_empty() {
-                "Listening for HTTP & HTTPS traffic"
+                i18n::t("empty.listening_title")
             } else {
-                "No matching requests"
+                i18n::t("empty.no_matches_title")
             };
-            let empty_detail = format!(
-                "Proxy active on {}. Use Targeted Capture env in your terminal or load a sample debugging session to explore SSE, MCP, Rule Trace, and Diff.",
-                self.proxy_status.addr
-            );
+            let addr_str = self.proxy_status.addr.to_string();
+            let empty_detail = i18n::tf("empty.listening_detail", &[("addr", &addr_str)]);
             return col()
                 .flex_1()
                 .h_full()
@@ -734,7 +743,7 @@ impl JetMan {
                                     .child(
                                         action(
                                             "empty-copy-env",
-                                            "Copy Shell Capture Env",
+                                            i18n::t("empty.copy_env"),
                                             Some(Icon::Terminal),
                                             true,
                                             p,
@@ -748,7 +757,7 @@ impl JetMan {
                                     .child(
                                         action(
                                             "empty-load-sample",
-                                            "Load Sample Session",
+                                            i18n::t("empty.load_sample"),
                                             Some(Icon::Rocket),
                                             false,
                                             p,
@@ -932,8 +941,12 @@ impl JetMan {
 
     fn layout_toggle_button(&self, p: Palette, cx: &Context<Self>) -> focus::Button {
         let is_right = self.split_layout == SplitLayout::Right;
-        let label = if is_right { "Bottom" } else { "Side" };
-        p.hit("toggle-split-layout", "Switch Bottom / Right split layout")
+        let label = if is_right {
+            i18n::t("header.split_bottom")
+        } else {
+            i18n::t("header.split_side")
+        };
+        p.hit("toggle-split-layout", label)
             .h(px(24.))
             .px(px(8.))
             .gap(px(5.))
@@ -963,14 +976,17 @@ impl JetMan {
                         .border_b_1()
                         .border_color(p.line)
                         .bg(p.soft)
-                        .child(text("Inspector", 12., p.muted).font_weight(FontWeight::MEDIUM))
+                        .child(
+                            text(i18n::t("inspector.title"), 12., p.muted)
+                                .font_weight(FontWeight::MEDIUM),
+                        )
                         .child(spacer())
                         .child(self.layout_toggle_button(p, cx)),
                 )
                 .child(empty_state(
                     Icon::Eye,
-                    "Select a request to inspect",
-                    "Inspect headers, foldable JSON / Table payloads, SSE & WSS streams, phase timings, and Rule Mutation Traces.",
+                    i18n::t("inspector.empty_title"),
+                    i18n::t("inspector.empty_detail"),
                     p,
                 ));
         };
@@ -988,38 +1004,30 @@ impl JetMan {
         let tabs = [
             (
                 InspectorTab::Overview,
-                if compact_tabs {
-                    "Overview"
-                } else {
-                    "Overview & Timing"
-                },
+                i18n::t("inspector.overview_short"),
                 None,
             ),
-            (InspectorTab::Request, "Request", None),
-            (InspectorTab::Response, "Response", None),
+            (InspectorTab::Request, i18n::t("inspector.request"), None),
+            (InspectorTab::Response, i18n::t("inspector.response"), None),
             (
                 InspectorTab::Stream,
-                if compact_tabs {
-                    "Stream"
-                } else {
-                    "Stream / AI"
-                },
+                i18n::t("inspector.stream"),
                 stream_pill,
             ),
             (
                 InspectorTab::Trace,
-                if compact_tabs { "Trace" } else { "Rule Trace" },
+                i18n::t("inspector.trace"),
                 (!ex.mutations.is_empty()).then_some("HIT"),
             ),
         ];
 
-        let mut tab_strip = row().gap(px(4.)).flex_wrap().min_w_0();
+        let mut tab_strip = row().gap(px(3.)).flex_wrap().min_w_0();
         for (tab, label, pill_hint) in tabs {
             let active = self.inspector_tab == tab;
             tab_strip = tab_strip.child(
                 p.hit(SharedString::from(format!("itab-{label}")), label)
                     .h(px(25.))
-                    .px(px(if compact_tabs { 8. } else { 10. }))
+                    .px(px(8.))
                     .gap(px(4.))
                     .rounded(px(p.radius.pill))
                     .when(active, |s| s.bg(p.panel).border_1().border_color(p.edge))
@@ -1090,10 +1098,16 @@ impl JetMan {
                 .on_click(cx.listener(|app, _, _, cx| app.add_breakpoint_for_selected(cx))),
             )
             .child(
-                action("inspect-compose", "Compose", Some(Icon::Compose), false, p)
-                    .h(px(24.))
-                    .px(px(8.))
-                    .on_click(cx.listener(|app, _, w, cx| app.open_selected_in_compose(w, cx))),
+                action(
+                    "inspect-compose",
+                    i18n::t("inspector.compose"),
+                    Some(Icon::Compose),
+                    false,
+                    p,
+                )
+                .h(px(24.))
+                .px(px(8.))
+                .on_click(cx.listener(|app, _, w, cx| app.open_selected_in_compose(w, cx))),
             )
             .child(
                 tool("inspect-curl", "Copy cURL", Icon::Copy, p)
@@ -1211,32 +1225,41 @@ impl JetMan {
             .flex_1()
             .p(px(12.))
             .gap(px(6.))
-            .child(strong("Connection Metadata", 12.5, p.ink))
+            .child(strong(i18n::t("inspector.metadata"), 12.5, p.ink))
             .child(meta_row(
-                "Client",
-                ex.client_app.clone().unwrap_or_else(|| "Unknown".into()),
+                i18n::t("inspector.client"),
+                ex.client_app
+                    .clone()
+                    .unwrap_or_else(|| i18n::t("inspector.unknown").into()),
             ))
             .child(meta_row(
-                "Content-Type",
+                i18n::t("inspector.content_type"),
                 ex.content_type().unwrap_or("—").into(),
             ))
             .child(meta_row(
-                "Upstream",
-                ex.upstream.clone().unwrap_or_else(|| "Direct".into()),
+                i18n::t("inspector.upstream"),
+                ex.upstream
+                    .clone()
+                    .unwrap_or_else(|| i18n::t("status.direct").into()),
             ))
             .child(meta_row(
-                "TLS Inspect",
+                i18n::t("inspector.tls_inspect"),
                 if ex.decrypted {
-                    "Decrypted (MITM)".into()
+                    i18n::t("inspector.decrypted").into()
                 } else {
-                    "Passthrough / Plain".into()
+                    i18n::t("inspector.passthrough").into()
                 },
             ))
             .child(meta_row(
-                "Rule Hits",
-                format!("{} mutations", ex.mutations.len()),
+                i18n::t("inspector.rule_hits"),
+                i18n::tf(
+                    "inspector.mutations_count",
+                    &[("count", &ex.mutations.len().to_string())],
+                ),
             ))
-            .when_some(ex.error.clone(), |s, err| s.child(meta_row("Error", err)));
+            .when_some(ex.error.clone(), |s, err| {
+                s.child(meta_row(i18n::t("inspector.error"), err))
+            });
 
         let timing_card = card(p)
             .flex_1()
@@ -1244,7 +1267,7 @@ impl JetMan {
             .gap(px(7.))
             .child(
                 row()
-                    .child(strong("Timing Waterfall", 12.5, p.ink))
+                    .child(strong(i18n::t("inspector.timing"), 12.5, p.ink))
                     .child(spacer())
                     .child(mono(format_duration(ex.timing.total_ms), 12., p.blue)),
             )
@@ -1301,12 +1324,15 @@ impl JetMan {
                                         .min_w_0()
                                         .gap(px(2.))
                                         .child(strong(
-                                            format!("SSL Pinning / CA Rejection on {}", ex.host),
+                                            i18n::tf(
+                                                "inspector.ssl_pinning_title",
+                                                &[("host", &ex.host)],
+                                            ),
                                             12.5,
                                             p.ink,
                                         ))
                                         .child(text(
-                                            "This client rejected JetMan's local leaf certificate. Bypass TLS decryption for this host to let the app connect cleanly.",
+                                            i18n::t("inspector.ssl_pinning_desc"),
                                             11.5,
                                             p.dim,
                                         )),
@@ -1314,14 +1340,16 @@ impl JetMan {
                                 .child(
                                     action(
                                         "bypass-ssl-host",
-                                        format!("Bypass SSL ({})", ex.host),
+                                        i18n::tf("inspector.bypass_ssl", &[("host", &ex.host)]),
                                         Some(Icon::Shield),
                                         true,
                                         p,
                                     )
-                                    .on_click(cx.listener(move |app, _, _, cx| {
-                                        app.add_ssl_bypass_host(h_btn.clone(), cx);
-                                    })),
+                                    .on_click(cx.listener(
+                                        move |app, _, _, cx| {
+                                            app.add_ssl_bypass_host(h_btn.clone(), cx);
+                                        },
+                                    )),
                                 ),
                         ),
                 )
@@ -1355,7 +1383,7 @@ impl JetMan {
         }
         if !query_params.is_empty() {
             stack = stack.child(kv_table_card(
-                "Query Parameters",
+                i18n::t("inspector.query_params"),
                 "qparam",
                 &query_params,
                 p,
@@ -1364,7 +1392,7 @@ impl JetMan {
         }
         if !req_cookies.is_empty() {
             stack = stack.child(kv_table_card(
-                "Request Cookies",
+                i18n::t("inspector.req_cookies"),
                 "rcookie",
                 &req_cookies,
                 p,
@@ -1375,10 +1403,14 @@ impl JetMan {
             stack = stack.child(form_fields_card(&form_fields, p, cx));
         }
         stack
-            .child(headers_card("Request Headers", &ex.request_headers, p))
+            .child(headers_card(
+                i18n::t("inspector.req_headers"),
+                &ex.request_headers,
+                p,
+            ))
             .child(self.render_body_viewer(
                 "req",
-                "Request Body",
+                i18n::t("inspector.req_body"),
                 &ex.request_body,
                 ex.request_header("content-type"),
                 &ex.path,
@@ -1410,7 +1442,11 @@ impl JetMan {
             stack = stack.child(set_cookies_card(&set_cookies, p));
         }
         stack
-            .child(headers_card("Response Headers", &ex.response_headers, p))
+            .child(headers_card(
+                i18n::t("inspector.res_headers"),
+                &ex.response_headers,
+                p,
+            ))
             .when(ex.response_body.truncated, |s| {
                 s.child(
                     row()
@@ -1435,7 +1471,7 @@ impl JetMan {
             })
             .child(self.render_body_viewer(
                 "res",
-                "Response Body",
+                i18n::t("inspector.res_body"),
                 &ex.response_body,
                 ex.content_type(),
                 &ex.path,
@@ -1629,7 +1665,7 @@ impl JetMan {
                 .p(px(10.))
                 .rounded(px(p.radius.row))
                 .bg(p.soft)
-                .child(mono("<empty body>", 11.5, p.muted))
+                .child(mono(i18n::t("inspector.empty_body"), 11.5, p.muted))
         } else {
             match self.body_mode {
                 BodyMode::Pretty => {
@@ -1698,11 +1734,7 @@ impl JetMan {
                             .p(px(12.))
                             .rounded(px(p.radius.row))
                             .bg(p.soft)
-                            .child(text(
-                                "Table mode is available for JSON payloads. Switch to Pretty, Raw, or Hex for non-JSON bodies.",
-                                12.,
-                                p.muted,
-                            ))
+                            .child(text(i18n::t("inspector.table_json_only"), 12., p.muted))
                     }
                 }
                 BodyMode::Raw => {
@@ -1756,19 +1788,19 @@ impl JetMan {
                                     .px(px(6.))
                                     .rounded(px(p.radius.pill))
                                     .hover(move |s| s.bg(p.hover))
-                                    .child(text("Expand", 11., p.dim))
+                                    .child(text(i18n::t("inspector.expand"), 11., p.dim))
                                     .on_click(cx.listener(|app, _, _, cx| app.expand_all_json(cx))),
                                 )
                                 .child(
                                     p.hit(
                                         SharedString::from(format!("jcol-{scope}")),
-                                        "Collapse all",
+                                        i18n::t("inspector.collapse"),
                                     )
                                     .h(px(22.))
                                     .px(px(6.))
                                     .rounded(px(p.radius.pill))
                                     .hover(move |s| s.bg(p.hover))
-                                    .child(text("Collapse", 11., p.dim))
+                                    .child(text(i18n::t("inspector.collapse"), 11., p.dim))
                                     .on_click(cx.listener(
                                         move |app, _, _, cx| {
                                             if let Some(ref v) = collapse_val {
@@ -1778,15 +1810,15 @@ impl JetMan {
                                     )),
                                 )
                             })
-                            .child(mode_btn(BodyMode::Pretty, "Pretty"))
-                            .child(mode_btn(BodyMode::Table, "Table"))
-                            .child(mode_btn(BodyMode::Raw, "Raw"))
-                            .child(mode_btn(BodyMode::Hex, "Hex"))
+                            .child(mode_btn(BodyMode::Pretty, i18n::t("inspector.pretty")))
+                            .child(mode_btn(BodyMode::Table, i18n::t("inspector.table")))
+                            .child(mode_btn(BodyMode::Raw, i18n::t("inspector.raw")))
+                            .child(mode_btn(BodyMode::Hex, i18n::t("inspector.hex")))
                             .when(!body.is_empty(), |s| {
                                 s.child(
                                     p.hit(
                                         SharedString::from(format!("save-body-{scope}")),
-                                        "Save body to local file",
+                                        i18n::t("inspector.save"),
                                     )
                                     .h(px(22.))
                                     .px(px(7.))
@@ -1795,7 +1827,7 @@ impl JetMan {
                                     .bg(p.soft)
                                     .hover(move |s| s.bg(p.hover))
                                     .child(icon(Icon::Export, 11., p.dim))
-                                    .child(text("Save", 11., p.dim))
+                                    .child(text(i18n::t("inspector.save"), 11., p.dim))
                                     .on_click(cx.listener(
                                         move |app, _, _, cx| {
                                             app.save_body_to_file_dialog(
@@ -1899,8 +1931,8 @@ impl JetMan {
         if !ex.is_sse() && !ex.is_mcp() {
             return empty_state(
                 Icon::Bolt,
-                "Not a streaming, WebSocket, or MCP exchange",
-                "JetMan automatically parses WSS/WS frames, text/event-stream (OpenAI / Anthropic / Gemini SSE), and MCP JSON-RPC 2.0 traffic here.",
+                i18n::t("inspector.stream_empty_title"),
+                i18n::t("inspector.stream_empty_desc"),
                 p,
             );
         }
@@ -2001,8 +2033,8 @@ impl JetMan {
         if ex.mutations.is_empty() {
             return empty_state(
                 Icon::Rules,
-                "No rules mutated this exchange",
-                "When Map Local, Map Remote, Rewrite, Header Injection, or Throttle rules modify a request/response, JetMan records the exact Before → After diff here.",
+                i18n::t("inspector.trace_empty_title"),
+                i18n::t("inspector.trace_empty_desc"),
                 p,
             );
         }
@@ -2053,7 +2085,7 @@ pub(super) fn headers_card(title: &str, headers: &[HeaderEntry], p: Palette) -> 
         p.ink,
     ));
     if headers.is_empty() {
-        c = c.child(text("No headers recorded", 11.5, p.muted));
+        c = c.child(text(i18n::t("inspector.no_headers"), 11.5, p.muted));
     } else {
         for h in headers {
             c = c.child(
@@ -2121,7 +2153,7 @@ fn kv_table_card(
 
 fn form_fields_card(fields: &[FormField], p: Palette, cx: &Context<JetMan>) -> Div {
     let mut c = card(p).p(px(10.)).gap(px(4.)).flex_shrink_0().child(strong(
-        format!("Form Data ({})", fields.len()),
+        format!("{} ({})", i18n::t("inspector.form_data"), fields.len()),
         12.,
         p.ink,
     ));
@@ -2167,7 +2199,7 @@ fn form_fields_card(fields: &[FormField], p: Palette, cx: &Context<JetMan>) -> D
 
 fn set_cookies_card(cookies: &[ParsedSetCookie], p: Palette) -> Div {
     let mut c = card(p).p(px(10.)).gap(px(6.)).flex_shrink_0().child(strong(
-        format!("Set-Cookie ({})", cookies.len()),
+        format!("{} ({})", i18n::t("inspector.set_cookie"), cookies.len()),
         12.,
         p.ink,
     ));

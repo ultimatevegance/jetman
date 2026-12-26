@@ -81,9 +81,9 @@ impl JetMan {
                                                 .gap(px(8.))
                                                 .child(strong(
                                                     if is_response {
-                                                        "Response Paused at Breakpoint"
+                                                        i18n::t("modal.bp.res_paused")
                                                     } else {
-                                                        "Request Paused at Breakpoint"
+                                                        i18n::t("modal.bp.req_paused")
                                                     },
                                                     13.5,
                                                     p.ink,
@@ -94,11 +94,12 @@ impl JetMan {
                                         .child(mono(bp.url.clone(), 11.5, p.dim).truncate()),
                                 )
                                 .child(
-                                    tool("bp-hide", "Minimize (keep paused)", Icon::X, p)
-                                        .on_click(cx.listener(|app, _, _, cx| {
+                                    tool("bp-hide", "Minimize (keep paused)", Icon::X, p).on_click(
+                                        cx.listener(|app, _, _, cx| {
                                             app.breakpoint_open = false;
                                             cx.notify();
-                                        })),
+                                        }),
+                                    ),
                                 ),
                         )
                         .when(self.pending_breakpoints.len() > 1, |s| {
@@ -121,7 +122,7 @@ impl JetMan {
                                     s.child(
                                         row()
                                             .gap(px(10.))
-                                            .child(strong("HTTP Status", 12., p.muted))
+                                            .child(strong(i18n::t("modal.bp.status"), 12., p.muted))
                                             .child(
                                                 row()
                                                     .w(px(100.))
@@ -141,7 +142,7 @@ impl JetMan {
                                                     ),
                                             )
                                             .child(text(
-                                                "Try changing to 422, 429, or 500 to test error handling",
+                                                i18n::t("modal.bp.status_hint"),
                                                 11.5,
                                                 p.muted,
                                             )),
@@ -150,7 +151,7 @@ impl JetMan {
                                 .child(
                                     col()
                                         .gap(px(5.))
-                                        .child(strong("Headers (Name: Value per line)", 12., p.muted))
+                                        .child(strong(i18n::t("modal.bp.headers"), 12., p.muted))
                                         .child(
                                             div()
                                                 .h(px(110.))
@@ -172,7 +173,7 @@ impl JetMan {
                                         .flex_1()
                                         .min_h(px(140.))
                                         .gap(px(5.))
-                                        .child(strong("Body (Live Editable Payload)", 12., p.muted))
+                                        .child(strong(i18n::t("modal.bp.body"), 12., p.muted))
                                         .child(
                                             div()
                                                 .h(px(170.))
@@ -208,7 +209,7 @@ impl JetMan {
                                         .hover(move |s| s.bg(p.red.alpha(0.24)))
                                         .child(icon(Icon::X, 13., p.red))
                                         .child(
-                                            text("Abort (499)", 12.5, p.red)
+                                            text(i18n::t("modal.bp.abort"), 12.5, p.red)
                                                 .font_weight(FontWeight::MEDIUM),
                                         )
                                         .on_click(cx.listener(move |app, _, w, cx| {
@@ -222,28 +223,29 @@ impl JetMan {
                                 )
                                 .child(spacer())
                                 .child(
-                                    action("bp-pass", "Pass Through", None, false, p).on_click(
-                                        cx.listener(move |app, _, w, cx| {
+                                    action("bp-pass", i18n::t("modal.bp.pass"), None, false, p)
+                                        .on_click(cx.listener(move |app, _, w, cx| {
                                             app.resolve_breakpoint(
                                                 bp_id,
                                                 BreakpointDecision::PassThrough,
                                                 w,
                                                 cx,
                                             );
-                                        }),
-                                    ),
+                                        })),
                                 )
                                 .child(
                                     action(
                                         "bp-exec",
-                                        "Execute & Resume",
+                                        i18n::t("modal.bp.exec"),
                                         Some(Icon::Play),
                                         true,
                                         p,
                                     )
-                                    .on_click(cx.listener(move |app, _, w, cx| {
-                                        app.execute_edited_breakpoint(bp_id, w, cx);
-                                    })),
+                                    .on_click(cx.listener(
+                                        move |app, _, w, cx| {
+                                            app.execute_edited_breakpoint(bp_id, w, cx);
+                                        },
+                                    )),
                                 ),
                         ),
                 ),

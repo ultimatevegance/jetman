@@ -1,0 +1,188 @@
+<!doctype html>
+<html lang="zh-CN" data-root="../" data-theme="system">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <title>JetMan — 原生 Rust + GPUI HTTP 抓包调试与检查工具</title>
+  <meta name="description" content="采用 Rust 与 GPUI 打造的 GPU 加速专业抓包与检查工具，支持 HTTP/2、HTTPS、WSS、SSE、GraphQL、gRPC 与 MCP。原生支持 Apple Silicon、Windows 与 Linux。">
+  <meta property="og:title" content="JetMan — 原生 Rust + GPUI HTTP 抓包调试与检查工具">
+  <meta property="og:description" content="采用 Rust 与 GPUI 打造的 GPU 加速专业抓包与检查工具，支持 HTTP/2、HTTPS、WSS、SSE、GraphQL、gRPC 与 MCP。原生支持 Apple Silicon、Windows 与 Linux。">
+  <meta property="og:type" content="website">
+  <meta property="og:image" content="https://ultimatevegance.github.io/jetman/assets/shots/traffic-dark-zh.png">
+  <link rel="icon" type="image/png" href="../assets/jetman.png">
+  <link rel="canonical" href="https://ultimatevegance.github.io/jetman/zh-CN/">
+  <link rel="alternate" hreflang="en" href="https://ultimatevegance.github.io/jetman/en/">
+  <link rel="alternate" hreflang="zh-CN" href="https://ultimatevegance.github.io/jetman/zh-CN/">
+  <link rel="alternate" hreflang="zh-TW" href="https://ultimatevegance.github.io/jetman/zh-TW/">
+  <link rel="alternate" hreflang="ja" href="https://ultimatevegance.github.io/jetman/ja/">
+  <link rel="alternate" hreflang="ko" href="https://ultimatevegance.github.io/jetman/ko/">
+  <link rel="alternate" hreflang="x-default" href="https://ultimatevegance.github.io/jetman/en/">
+  <link rel="stylesheet" href="../assets/site.css">
+  <script src="../assets/preferences.js"></script>
+</head>
+<body>
+  <header>
+    <a class="brand" href="../zh-CN/">
+      <img src="../assets/jetman.png" width="32" height="32" alt="JetMan">
+      <span>JetMan</span>
+    </a>
+    <nav aria-label="Primary">
+      <a href="#features">核心特性</a>
+      <a href="#workflow">工作流</a>
+      <a href="#download">下载</a>
+      <a href="#faq">常见问题</a>
+      <a href="https://github.com/ultimatevegance/jetman" target="_blank" rel="noopener">GitHub</a>
+    </nav>
+    <div class="tools">
+      <label class="language" aria-label="语言">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M3 12h18M12 3a14 14 0 0 1 0 18M12 3a14 14 0 0 0 0 18"/></svg>
+        <span>简体中文</span>
+        <select id="language" aria-label="语言">
+          <option value="en">English</option>
+          <option value="zh-CN">简体中文</option>
+          <option value="zh-TW">繁體中文</option>
+          <option value="ja">日本語</option>
+          <option value="ko">한국어</option>
+        </select>
+      </label>
+      <label class="theme" aria-label="主题">
+        <svg viewBox="0 0 24 24" aria-hidden="true">
+          <g class="system"><rect x="3" y="4" width="18" height="12" rx="2"/><path d="M8 20h8M12 16v4"/></g>
+          <g class="light"><circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2M4.9 4.9l1.4 1.4M17.7 17.7l1.4 1.4M2 12h2M20 12h2M4.9 19.1l1.4-1.4M17.7 6.3l1.4-1.4"/></g>
+          <g class="dark"><path d="M21 12.8A9 9 0 1 1 11.2 3a7 7 0 0 0 9.8 9.8z"/></g>
+        </svg>
+        <select id="theme" aria-label="主题">
+          <option value="system">跟随系统</option>
+          <option value="light">浅色</option>
+          <option value="dark">深色</option>
+        </select>
+      </label>
+    </div>
+  </header>
+
+  <main>
+    <div class="hero">
+      <a class="release" href="https://github.com/ultimatevegance/jetman/releases" target="_blank" rel="noopener">
+        <span class="release-dot" aria-hidden="true"></span>
+        <span>开源项目 · 原生 Rust &amp; GPUI · 全面支持 Apple Silicon</span>
+      </a>
+      <h1>以原生 GPU 帧率，透视每一条网络流量。</h1>
+      <p>JetMan 是一款基于 Rust 与 GPUI 构建的专业 HTTP/2、HTTPS、WebSocket、SSE、GraphQL 与 gRPC 抓包调试工具——兼具 Proxyman 的交互质感与 Charles 的硬核能力，彻底告别 Electron 卡顿。</p>
+      <div class="actions">
+        <a class="primary" href="#download">
+          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3v12m0 0 4-4m-4 4-4-4M4 17v2a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-2"/></svg>
+          <span>
+            下载 Apple Silicon 版本
+            <small>macOS arm64 · Intel · Windows · Linux</small>
+          </span>
+        </a>
+        <a class="secondary" href="https://github.com/ultimatevegance/jetman" target="_blank" rel="noopener">
+          访问 GitHub 仓库
+        </a>
+      </div>
+    </div>
+
+    <div class="preview">
+      <div class="switch" role="group" aria-label="界面实拍截图">
+        <button type="button" data-shot="traffic" data-caption="支持多列组合排序、域名与 App 进程树、可折叠语法高亮 JSON / Table 双模视图、JWT/GraphQL/gRPC 无 Schema 解码以及零 OOM 流式透传。" aria-pressed="true">流量与检查器</button>
+        <button type="button" data-shot="compose" data-caption="与抓包列表无缝联动，一键导入 cURL 编辑重发，完整支持 Pretty / Table / Raw / Hex 响应查看与多并发压力重放（P50/P95/Max 延迟统计）。" aria-pressed="false">请求构建器</button>
+        <button type="button" data-shot="rules" data-caption="基于可提交 Git 的 rules.jetman.toml，驱动 Map Local、Map Remote、正则改写、Header 注入、限速以及实时交互式断点，并记录完整 Before → After 变更追踪。" aria-pressed="false">代码化规则引擎</button>
+        <button type="button" data-shot="mobile" data-caption="局域网扫码即刻安装 Apple .mobileconfig 或 Android .crt 根证书，一次信任即可同时解密真机上的 HTTPS、WSS 与 SSE 流量。" aria-pressed="false">移动端与证书</button>
+        <button type="button" data-shot="settings" data-caption="内置 9 套 HeroUI 视觉主题、原生窗口毛玻璃、左右/上下双栏自由拖拽、全局弱网模拟、HTTP/SOCKS5 上游代理链以及 5 国语言即时热切换。" aria-pressed="false">HeroUI 主题与设置</button>
+      </div>
+      <button type="button" class="frame" aria-label="放大查看截图" disabled>
+        <picture>
+          <source srcset="../assets/shots/traffic-light-zh.png" media="(prefers-color-scheme: light)">
+          <img src="../assets/shots/traffic-dark-zh.png" alt="JetMan">
+        </picture>
+        <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5M11 8v6M8 11h6"/></svg>
+      </button>
+      <p class="shot-caption">支持多列组合排序、域名与 App 进程树、可折叠语法高亮 JSON / Table 双模视图、JWT/GraphQL/gRPC 无 Schema 解码以及零 OOM 流式透传。</p>
+      <div class="stack">
+        <span class="pill">Rust + GPUI (120fps)</span>
+        <span class="pill">HTTP/2 &amp; TLS 1.3 解密</span>
+        <span class="pill">WSS · SSE · GraphQL · gRPC</span>
+        <span class="pill">Apple Silicon (arm64)</span>
+        <span class="pill">TOML 代码化规则</span>
+        <span class="pill">内置本地 AI MCP 服务</span>
+      </div>
+    </div>
+
+    <section id="features">
+      <div class="section-head">
+        <h2>面向生产级研发的高性能抓包工作台。</h2>
+        <p>后端、移动端与 AI 应用开发者每天离不开的专业能力，全部编译为轻量级原生二进制文件。</p>
+      </div>
+      <div class="feature-grid">
+        <article class="feature-card"><div class="feature-icon"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 2 2 7l10 5 10-5-10-5zM2 17l10 5 10-5M2 12l10 5 10-5"/></svg></div><h3>HTTP/2、WSS、SSE 与 AI 流式解析</h3><p>原生支持 ALPN HTTP/2 中间人解密、WebSocket 双向帧时间线，以及 OpenAI / Anthropic / Gemini SSE 流式拼装、TTFT 首字延迟与 Token 用量统计。</p></article>
+        <article class="feature-card"><div class="feature-icon"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"/></svg></div><h3>零 OOM 流式内存保护引擎</h3><p>超过 8MB 的大文件与音视频流自动切换有界预览直通转发，高并发大流量场景下依然保持极低内存占用，杜绝卡顿崩溃。</p></article>
+        <article class="feature-card"><div class="feature-icon"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M13 2 3 14h9l-1 8 10-12h-9l1-8z"/></svg></div><h3>深度协议与负载自动解码</h3><p>自动识别并展示 JWT 载荷与过期状态、GraphQL 查询与变量、无需 .proto 的 gRPC/Protobuf 线缆结构、Query/Cookie/Multipart 表单及图片内联预览。</p></article>
+        <article class="feature-card"><div class="feature-icon"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="4" width="18" height="16" rx="2"/><path d="M7 9h10M7 13h6M7 17h8"/></svg></div><h3>实时断点、Map Local 与并发重放</h3><p>随时暂停并实时改写请求或响应，一键将抓包结果保存为本地 Mock，支持 HTTP/SOCKS5 上游代理链与高并发压力重放。</p></article>
+        <article class="feature-card"><div class="feature-icon"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="6" y="2" width="12" height="20" rx="2"/><path d="M12 18h.01"/></svg></div><h3>iOS / Android 真机一键配证</h3><p>内置局域网配证门户，动态签发符合苹果与安卓规范的 365 天叶子证书；支持 SSL Pinning 域名通配符绕过列表，彻底避免证书锁定报错。</p></article>
+        <article class="feature-card"><div class="feature-icon"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="3"/><path d="M12 2v3M12 19v3M4.9 4.9l2.1 2.1M17 17l2.1 2.1M2 12h3M19 12h3M4.9 19.1 7 17M17 7l2.1-2.1"/></svg></div><h3>会话归档、跨工具互通与 Schema Diff</h3><p>支持 .jman 完整会话归档与 HAR 1.2 导入导出，一键复制为 cURL / JS fetch() / Python requests，支持基准对比自动发现接口延迟劣化与 JSON 结构漂移。</p></article>
+      </div>
+    </section>
+
+    <section id="workflow">
+      <div>
+        <h2>零全局干扰，专注目标终端抓包。</h2>
+        <p>支持单终端环境变量精准抓包，同时与 JetClash 等代理工具自动级联共存，并具备异常崩溃自动恢复系统代理保护。</p>
+        <a href="https://github.com/ultimatevegance/jetman#targeted-shell-capture" target="_blank" rel="noopener">查看定向终端抓包指南 →</a>
+      </div>
+      <ol>
+        <li>在顶部工具栏一键复制 shell 环境变量，仅让当前终端内的 curl、Node.js、Python、Go 或 Rust 流量经由 127.0.0.1:8888 并自动信任根证书。</li>
+        <li>在多列排序工作台中实时查看 HTTP/2 瀑布耗时、JWT 声明、GraphQL、gRPC 帧结构以及可折叠的 JSON / Table 视图。</li>
+        <li>一键挂载断点改包、生成 Map Local Mock，或保存基准会话自动追踪新版接口的 Schema 漂移与回归问题。</li>
+      </ol>
+    </section>
+
+    <section id="download">
+      <div>
+        <h2>全平台原生编译，开箱即用。</h2>
+        <p>针对 Apple Silicon (M1–M4) 提供原生 arm64 优化构建，同时提供 Intel Mac、Windows 与 Linux 版本。</p>
+        <a href="https://github.com/ultimatevegance/jetman/releases" target="_blank" rel="noopener">查看所有 GitHub Releases 与 SHA256 校验 →</a>
+      </div>
+      <div>
+        <div class="row"><strong>macOS (Apple Silicon)<small>原生 Metal GPU 加速 · M1 / M2 / M3 / M4 (.dmg &amp; .app.tar.gz)</small></strong><span>arm64</span><a href="https://github.com/ultimatevegance/jetman/releases" target="_blank" rel="noopener">前往下载</a></div>
+        <div class="row"><strong>macOS (Intel)<small>原生 macOS x86_64 安装包 (.dmg &amp; .app.tar.gz)</small></strong><span>x86_64</span><a href="https://github.com/ultimatevegance/jetman/releases" target="_blank" rel="noopener">前往下载</a></div>
+        <div class="row"><strong>Windows<small>DirectX GPU 加速桌面端压缩包 (.zip)</small></strong><span>x86_64</span><a href="https://github.com/ultimatevegance/jetman/releases" target="_blank" rel="noopener">前往下载</a></div>
+        <div class="row"><strong>Linux<small>Vulkan / Wayland &amp; X11 桌面端二进制 (.tar.gz)</small></strong><span>x86_64</span><a href="https://github.com/ultimatevegance/jetman/releases" target="_blank" rel="noopener">前往下载</a></div>
+      </div>
+    </section>
+
+    <section id="faq">
+      <div>
+        <h2>常见问题</h2>
+        <p>为开发者日常工作环境量身打磨的安全与兼容设计。</p>
+      </div>
+      <div>
+        <details><summary>JetMan 可以与 JetClash 或其他 VPN / 代理工具同时使用吗？</summary><p>完全可以。开启 macOS 系统代理时，JetMan 会自动快照原有代理（例如 127.0.0.1:7890 的 JetClash）并级联为 HTTP 或 SOCKS5 上游代理；退出或异常重启时自动恢复原有网络配置。</p></details>
+        <details><summary>真机 iOS 和 Android 的 HTTPS / WSS / SSE 证书配置麻烦吗？</summary><p>只需打开“移动端与证书”页面，开启局域网连接并手机扫码，即可直接下载 iOS .mobileconfig 描述文件或 Android .crt 根证书。JetMan 动态签发带完整 SAN 的 365 天叶子证书，一次信任全协议解密。</p></details>
+        <details><summary>导出 HAR / cURL 或开启本地 MCP 会泄露 Token 吗？</summary><p>不会。JetMan 默认开启敏感信息脱敏，在 cURL、JS fetch()、Python requests、HAR 1.2 及仅监听 127.0.0.1 的 MCP 服务中自动隐藏 Authorization、Cookie、Set-Cookie 与各类 API Key。</p></details>
+        <details><summary>为什么采用 Rust + GPUI 而不是 Electron？</summary><p>生产级抓包往往面对数千条请求与数 MB 的 JSON / SSE 数据。GPUI 直接通过 Metal / DirectX / Vulkan 进行 GPU 渲染并结合虚拟列表，内存占用仅为 Electron 应用的几分之一，滚动始终如丝般顺滑。</p></details>
+      </div>
+    </section>
+  </main>
+
+  <dialog aria-label="放大查看截图">
+    <button type="button" aria-label="关闭预览" onclick="this.closest('dialog').close()">&times;</button>
+    <div>
+      <picture>
+        <img src="../assets/shots/traffic-dark-zh.png" alt="JetMan">
+      </picture>
+    </div>
+  </dialog>
+
+  <footer>
+    <span>JetMan · 基于 Rust 与 GPUI 打造的开源专业 HTTP 调试与抓包工具。</span>
+    <div class="footer-links">
+      <a href="https://github.com/ultimatevegance/jetman" target="_blank" rel="noopener">GitHub</a>
+      <a href="https://github.com/ultimatevegance/jetman/releases" target="_blank" rel="noopener">版本发布</a>
+      <a href="https://github.com/ultimatevegance/jetman/issues" target="_blank" rel="noopener">问题反馈</a>
+      <a href="https://github.com/ultimatevegance/jetman/blob/main/LICENSE" target="_blank" rel="noopener">MIT License</a>
+    </div>
+  </footer>
+
+  <script src="../assets/site.js"></script>
+</body>
+</html>

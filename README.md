@@ -1,99 +1,93 @@
-# JetMan
+<h1>
+  <img src="docs/jetman.png" width="40" align="absmiddle" alt="">
+  JetMan
+</h1>
+
+**English** · [简体中文](README.zh-CN.md) · [Website](https://ultimatevegance.github.io/jetman/) · [Releases](https://github.com/ultimatevegance/jetman/releases)
 
 [![CI](https://github.com/ultimatevegance/jetman/actions/workflows/ci.yml/badge.svg)](https://github.com/ultimatevegance/jetman/actions/workflows/ci.yml)
-[![Release](https://github.com/ultimatevegance/jetman/actions/workflows/release.yml/badge.svg)](https://github.com/ultimatevegance/jetman/actions/workflows/release.yml)
-[![License: GPL-3.0](https://img.shields.io/badge/License-GPL--3.0-blue.svg)](LICENSE)
+[![Pages](https://github.com/ultimatevegance/jetman/actions/workflows/pages.yml/badge.svg)](https://github.com/ultimatevegance/jetman/actions/workflows/pages.yml)
+[![License: MIT](https://img.shields.io/badge/License-MIT-blue.svg)](LICENSE)
 
-Native **Rust + GPUI** HTTP Debugger & Inspector with **HeroUI Workbench** design — built for developers who want **Proxyman's clarity**, **Charles's deep debugging power**, **HTTP Toolkit's zero-noise capture**, **Reqable's built-in composer**, and **Whistle's Rules-as-Code**, engineered natively at 120fps with modern **AI / LLM / GraphQL / gRPC** first-class support.
+A native **Rust + GPUI** HTTP Debugger & Inspector crafted in a **HeroUI** aesthetic. Built for engineers who want **Proxyman** polish and **Charles** depth—HTTP/2 MITM, live Breakpoints, Map Local, GraphQL/gRPC/JWT decoders, AI SSE stream reassembly, and real iOS/Android onboarding—compiled to a fast, low-memory native desktop binary with first-class **Apple Silicon (`arm64`)** support.
 
----
+<p align="center">
+  <img src="docs/shots/traffic-dark-en.png" alt="JetMan Traffic Workbench & JSON/Table Inspector" width="100%">
+</p>
 
-## Core Capabilities
+## Highlights
 
-### High-Performance Proxy & TLS Engine (`jetman-proxy`)
-- **HTTP/1.1, HTTP/2 (ALPN `h2`), WebSocket (`WS`/`WSS`), and SSE MITM**: Powered by Tokio + Hyper v1 + `hyper-util` auto-protocol + `tokio-rustls` with persistent local Root CA and Apple/Android-compliant 365-day dynamic leaf certificates (`rcgen`).
-- **Zero-OOM Streaming Passthrough**: Large downloads (> 8 MB) and audio/video streams bypass memory buffering via `StreamBody` chunked passthrough while capturing bounded previews and exact byte counts.
-- **SSL Bypass & Pinning Detection**: Automatically surfaces TLS handshake rejections (SSL Pinning / untrusted CA) with one-click **Bypass SSL** per host and built-in Apple cert-pinned defaults (`*.apple.com`, `*.icloud.com`, `*.mzstatic.com`).
-- **Upstream Proxy Chaining**: Chain outbound traffic through **HTTP/HTTPS** (with Basic Auth) or **SOCKS5 / SOCKS5h** (RFC 1928/1929 auth) proxies such as JetClash, Clash, or Surge with automatic conflict-free OS System Proxy snapshot & restore.
-- **Network Conditioning (Throttling)**: Built-in `Wi-Fi`, `4G LTE`, `Fast 3G`, `Slow 3G`, `Edge 2G`, and `Lossy 10% Drop` profiles with real RTT latency, upload/download bandwidth pacing, and simulated packet loss.
-- **Crash-Safe OS System Proxy**: Panic hook + startup recovery automatically restores macOS network proxy settings even after unclean termination.
+- **Native GPU Performance (`Rust + GPUI`)**: Virtualized 120fps traffic table, zero Electron overhead, and zero-OOM streaming passthrough for large (>8 MB) media/binary transfers.
+- **Full Modern Protocol Stack**: HTTP/1.1 & **HTTP/2 (ALPN)** TLS 1.3 MITM decryption, **WebSocket (WSS/WS)** frame inspection, **SSE / AI LLM streams** (OpenAI, Anthropic, Gemini token & tool-call reassembly + TTFT), **GraphQL**, schema-less **gRPC / Protobuf** wire decoding, and **MCP JSON-RPC 2.0**.
+- **Deep Inspector & Multi-Sort Workbench**: Foldable syntax-highlighted JSON & Table body viewers, auto-decoded **JWT**, Query/Cookies/Set-Cookie/Form/Multipart cards, inline PNG/JPEG/GIF/WebP previews, multi-column `Shift+Click` sorting, and resizable Bottom / Side-by-Side split panes.
+- **Rules-as-Code (`rules.jetman.toml`) & Live Breakpoints**: Map Local, Map Remote, gzip/deflate-transparent Regex Response Rewrite, Header Injection, Throttling, and interactive in-flight Request/Response Breakpoints with full Before → After mutation traces.
+- **Network Conditioning & Proxy Chaining**: Global throttling profiles (Wi-Fi, 4G LTE, Fast/Slow 3G, Edge 2G, Lossy 10%), HTTP/HTTPS & **SOCKS5/SOCKS5h (with auth)** upstream chaining, SSL Pinning bypass lists, and panic-safe OS System Proxy restore.
+- **Mobile & Simulator CA Onboarding**: Built-in LAN portal + QR code serving Apple `.mobileconfig` and Android `.crt` certificates with 365-day SAN leaf signing.
+- **Portability, Load Replay & Multi-Language**: `.jman` session archives, HAR 1.2 import/export, cURL / JS `fetch()` / Python `requests` copy, concurrent **Repeat Advanced** load benchmarks (`Min/Avg/P50/P95/Max`), Baseline Schema Drift Diff, built-in redacted **AI MCP Server**, and instant **5-language UI** (`English`, `简体中文`, `繁體中文`, `日本語`, `한국어`).
 
-### Developer-First Inspector & Protocols (`jetman-core`)
-- **Multi-Column & Quick Sorting**: `Started` time column pinned on the far left, 1-click presets (`Time`, `Duration`, `Size`, `Errors`, `Host`, `App`, `Method`), plus `Shift+Click` multi-key stacking (`Host ↑ → Duration ↓`).
-- **Rich Structured Parsers**:
-  - **Foldable Syntax-Highlighted JSON (`Pretty` & 3-column `Table` + `Raw` + `Hex`)** synced across both Traffic Inspector and API Composer.
-  - **JWT Auto-Inspector**: Automatically decodes `Authorization: Bearer` and Cookie JWTs with algorithm, `sub`/`iss`, expiry countdown, and foldable payload JSON.
-  - **Query Parameters, Cookies, `Set-Cookie` Security Badges, & Form / Multipart Tables**.
-  - **GraphQL Inspector**: Operation type (`QUERY`/`MUTATION`), operation name, query text, foldable variables, and response `data`/`errors`.
-  - **gRPC & Schema-less Protobuf Wire Decoder**: Decodes 5-byte gRPC frames (including gzipped frames) and recursive Protobuf wire format without needing `.proto` files.
-  - **LLM / SSE & MCP Inspector**: Reassembles OpenAI, Anthropic, and Gemini SSE streams into reasoning, output text, tool calls, TTFT, and token usage; inspects MCP JSON-RPC 2.0 traffic.
-  - **Inline Image & Media Preview**: Native PNG/JPEG/GIF/WebP previews + PDF metadata + 1-click **Save Body to File**.
+<table>
+  <tr>
+    <td><img src="docs/shots/compose-dark-en.png" alt="Compose & Replay" width="100%"></td>
+    <td><img src="docs/shots/mobile-dark-en.png" alt="Mobile & CA Onboarding" width="100%"></td>
+    <td><img src="docs/shots/settings-dark-en.png" alt="HeroUI Themes & Settings" width="100%"></td>
+  </tr>
+  <tr>
+    <td align="center"><b>Compose & Concurrent Replay</b></td>
+    <td align="center"><b>Mobile & CA QR Onboarding</b></td>
+    <td align="center"><b>9 HeroUI Themes & 5 Languages</b></td>
+  </tr>
+</table>
 
-### Rules, Breakpoints, Replay & AI Integration (`jetman-rules`, `jetman-proxy`)
-- **Live Request & Response Breakpoints**: Pause live traffic in-flight, edit status/headers/body, resume, pass through, or abort.
-- **Rules-as-Code (`.jetman.toml`) + Mutation Trace**: Map Local, Map Remote, Request/Response Header Injection, Transparent Gzip/Deflate Response Body Rewrite, Block, Throttle, and Breakpoint — with exact **Before → After** diff traces on every hit.
-- **Repeat (`⌘R`) & Repeat Advanced (`⌘⇧L`)**: Instant single replay or bounded-concurrency load/stress batches (up to 500 iterations × 50 concurrency) with live `Min / Avg / P50 / P95 / Max` latency stats.
-- **Baseline & Schema Drift Diff**: Compare captured sessions to surface latency regressions, status flips, and recursive JSON schema drift.
-- **Native Session Persistence & Export**: Auto-restores sessions & pinned bookmarks (`.jman`), opens/saves `.jman` and `.har` via native file dialogs, and copies redacted **cURL**, **JS `fetch()`**, **Python `requests`**, or **HAR 1.2**.
-- **Mobile & Simulator CA Onboarding**: Built-in QR code portal (`http://jetman.local` / `http://chls.pro/ssl`), iOS `.mobileconfig` generator, Android `network_security_config.xml`, and automatic physical Wi-Fi LAN IP detection (skipping Clash TUN Fake-IP ranges).
-- **Opt-In Local MCP Server**: Loopback-only (`127.0.0.1:8889/mcp`), secret-redacted JSON-RPC 2.0 MCP server for AI coding agents.
+## Download
 
----
+Prebuilt native artifacts are published on [GitHub Releases](https://github.com/ultimatevegance/jetman/releases) with `SHA256SUMS`:
 
-## Keyboard Shortcuts
+| Platform | Architecture | Package |
+|---|---|---|
+| **macOS (Apple Silicon)** | `arm64` (M1 / M2 / M3 / M4) | `JetMan-v*-macos-arm64.dmg` / `.app.tar.gz` |
+| **macOS (Intel)** | `x86_64` | `JetMan-v*-macos-x86_64.dmg` / `.app.tar.gz` |
+| **Windows** | `x86_64` | `JetMan-v*-windows-x86_64.zip` |
+| **Linux** | `x86_64` | `JetMan-v*-linux-x86_64.tar.gz` |
 
-| Shortcut | Action |
-|---|---|
-| `⌘ F` | Focus Traffic filter (`status:>=400 method:POST proto:graphql duration:>200ms`) |
-| `⌘ R` | Repeat selected request immediately |
-| `⌘ ⇧ L` | Open **Repeat Advanced** (concurrent replay & latency percentiles) |
-| `⌘ ⇧ R` | Pause / Resume recording |
-| `⌘ O` / `⌘ S` | Open / Save `.jman` or `.har` session via native file dialog |
-| `⌘ ⇧ E` | Export session as HAR 1.2 |
-| `⌘ E` | Open selected exchange in API Composer |
-| `⌘ I` | Paste HAR 1.2 or cURL |
-| `⌘ K` | Clear Traffic session |
-| `⌘ B` | Toggle sidebar |
-| `⌘ 1 – 6` | Switch workspace pages (`Traffic`, `Compose`, `Rules`, `Compare`, `Mobile & CA`, `Settings`) |
+## Targeted Shell Capture
 
----
-
-## Workspace Layout
-
-```text
-jetman/
-├── src/                    # GPUI + gpui-kit HeroUI Workbench desktop app
-├── crates/
-│   ├── jetman-core/        # Models, multi-sort store, Query/Cookie/Form/JWT/GraphQL/gRPC/Protobuf decoders, SessionArchive, HAR/cURL/JS/Python export
-│   ├── jetman-rules/       # Declarative Rules-as-Code (.jetman.toml) engine + MutationTrace
-│   ├── jetman-proxy/       # HTTP/1.1 & HTTP/2 MITM proxy, persistent CA, mobile portal, WS/SSE, Network Conditioning, Repeat Advanced, local MCP server
-│   └── jetman-os/          # macOS/OS System Proxy snapshot+restore, CA trust guides, LAN IP detection, PID attribution, Targeted Capture snippets
-├── packaging/macos/        # macOS Info.plist bundle definition
-├── scripts/                # One-click macOS .app & .dmg production bundler
-└── .github/workflows/      # Cross-platform CI (macOS/Linux/Windows) & tagged Release pipeline
-```
-
----
-
-## Development & Release Packaging
-
-Requires Rust `1.100+` (and Xcode Command Line Tools on macOS).
+Avoid global proxy noise—click the terminal icon in JetMan's header (or `Settings → Proxy`) to copy a scoped shell snippet for `zsh`/`bash`, `fish`, or `PowerShell`:
 
 ```bash
-# Run formatting, Clippy (-D warnings), and full test suite
-cargo fmt --all -- --check
-cargo clippy --workspace --all-targets -- -D warnings
+export HTTP_PROXY="http://127.0.0.1:8888" HTTPS_PROXY="http://127.0.0.1:8888" \
+  SSL_CERT_FILE="$HOME/Library/Application Support/app.justus.JetMan/ca/jetman-root-ca.pem" \
+  NODE_EXTRA_CA_CERTS="$HOME/Library/Application Support/app.justus.JetMan/ca/jetman-root-ca.pem" \
+  REQUESTS_CA_BUNDLE="$HOME/Library/Application Support/app.justus.JetMan/ca/jetman-root-ca.pem"
+```
+
+## Build from Source
+
+Requires Rust `1.88+` (edition 2024).
+
+```bash
+git clone https://github.com/ultimatevegance/jetman.git
+cd jetman
 cargo test --workspace
+cargo run --release
+```
 
-# Run desktop app in development
-cargo run
+Build a native Apple Silicon `.app` + `.dmg` bundle on macOS:
 
-# Build signed macOS JetMan.app + DMG installer + SHA256SUMS
+```bash
 bash scripts/bundle-macos.sh
 ```
 
-To cut an automated multi-platform GitHub Release, push a semver tag:
+## Workspace Architecture
 
-```bash
-git tag v0.1.0 && git push origin v0.1.0
-```
+| Crate | Responsibility |
+|---|---|
+| `crates/jetman-core` | Exchange model, structured filter DSL, 10-column multi-sort store, JWT/GraphQL/gRPC/Media/SSE decoders, HAR/cURL/JS/Python exporters, `.jman` archive, JSON schema drift diff |
+| `crates/jetman-proxy` | Async HTTP/1.1 + HTTP/2 MITM proxy, local Root CA & `.mobileconfig` generator, zero-OOM streaming, WebSocket parser, SOCKS5/HTTP upstream, throttling, concurrent Repeat Advanced, loopback MCP server |
+| `crates/jetman-rules` | Declarative `rules.jetman.toml` engine (`MapLocal`, `MapRemote`, `RewriteResponseBody`, Header injection, `Block`, `Throttle`, `Breakpoint`) with mutation tracing |
+| `crates/jetman-os` | Panic-safe macOS System Proxy manager with auto-chaining, LAN IP discovery, process attribution, targeted shell snippets |
+| `crates/jetman-i18n` | Data-driven multi-language catalog loader (`en`, `zh-CN`, `zh-TW`, `ja`, `ko`) with automated 100% key & placeholder parity tests |
+| `src/` | GPUI + HeroUI desktop workbench (`Traffic`, `Compose`, `Rules`, `Compare`, `Mobile & CA`, `Settings`) |
+
+## License
+
+[MIT](LICENSE)

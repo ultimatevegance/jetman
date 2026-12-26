@@ -1,0 +1,149 @@
+{
+  "meta_title": "JetMan — 原生 Rust + GPUI HTTP 抓包调试与检查工具",
+  "meta_description": "采用 Rust 与 GPUI 打造的 GPU 加速专业抓包与检查工具，支持 HTTP/2、HTTPS、WSS、SSE、GraphQL、gRPC 与 MCP。原生支持 Apple Silicon、Windows 与 Linux。",
+  "nav_features": "核心特性",
+  "nav_workflow": "工作流",
+  "nav_download": "下载",
+  "nav_faq": "常见问题",
+  "label_language": "语言",
+  "label_theme": "主题",
+  "theme_system": "跟随系统",
+  "theme_light": "浅色",
+  "theme_dark": "深色",
+  "hero_badge": "开源项目 · 原生 Rust & GPUI · 全面支持 Apple Silicon",
+  "hero_title": "以原生 GPU 帧率，透视每一条网络流量。",
+  "hero_subtitle": "JetMan 是一款基于 Rust 与 GPUI 构建的专业 HTTP/2、HTTPS、WebSocket、SSE、GraphQL 与 gRPC 抓包调试工具——兼具 Proxyman 的交互质感与 Charles 的硬核能力，彻底告别 Electron 卡顿。",
+  "hero_cta_primary": "下载 Apple Silicon 版本",
+  "hero_cta_sub": "macOS arm64 · Intel · Windows · Linux",
+  "hero_cta_secondary": "访问 GitHub 仓库",
+  "preview_switch_label": "界面实拍截图",
+  "preview_zoom_label": "放大查看截图",
+  "dialog_close": "关闭预览",
+  "shots": [
+    {
+      "id": "traffic",
+      "label": "流量与检查器",
+      "caption": "支持多列组合排序、域名与 App 进程树、可折叠语法高亮 JSON / Table 双模视图、JWT/GraphQL/gRPC 无 Schema 解码以及零 OOM 流式透传。"
+    },
+    {
+      "id": "compose",
+      "label": "请求构建器",
+      "caption": "与抓包列表无缝联动，一键导入 cURL 编辑重发，完整支持 Pretty / Table / Raw / Hex 响应查看与多并发压力重放（P50/P95/Max 延迟统计）。"
+    },
+    {
+      "id": "rules",
+      "label": "代码化规则引擎",
+      "caption": "基于可提交 Git 的 rules.jetman.toml，驱动 Map Local、Map Remote、正则改写、Header 注入、限速以及实时交互式断点，并记录完整 Before → After 变更追踪。"
+    },
+    {
+      "id": "mobile",
+      "label": "移动端与证书",
+      "caption": "局域网扫码即刻安装 Apple .mobileconfig 或 Android .crt 根证书，一次信任即可同时解密真机上的 HTTPS、WSS 与 SSE 流量。"
+    },
+    {
+      "id": "settings",
+      "label": "HeroUI 主题与设置",
+      "caption": "内置 9 套 HeroUI 视觉主题、原生窗口毛玻璃、左右/上下双栏自由拖拽、全局弱网模拟、HTTP/SOCKS5 上游代理链以及 5 国语言即时热切换。"
+    }
+  ],
+  "stack_pills": [
+    "Rust + GPUI (120fps)",
+    "HTTP/2 & TLS 1.3 解密",
+    "WSS · SSE · GraphQL · gRPC",
+    "Apple Silicon (arm64)",
+    "TOML 代码化规则",
+    "内置本地 AI MCP 服务"
+  ],
+  "features_title": "面向生产级研发的高性能抓包工作台。",
+  "features_subtitle": "后端、移动端与 AI 应用开发者每天离不开的专业能力，全部编译为轻量级原生二进制文件。",
+  "features": [
+    {
+      "title": "HTTP/2、WSS、SSE 与 AI 流式解析",
+      "desc": "原生支持 ALPN HTTP/2 中间人解密、WebSocket 双向帧时间线，以及 OpenAI / Anthropic / Gemini SSE 流式拼装、TTFT 首字延迟与 Token 用量统计。"
+    },
+    {
+      "title": "零 OOM 流式内存保护引擎",
+      "desc": "超过 8MB 的大文件与音视频流自动切换有界预览直通转发，高并发大流量场景下依然保持极低内存占用，杜绝卡顿崩溃。"
+    },
+    {
+      "title": "深度协议与负载自动解码",
+      "desc": "自动识别并展示 JWT 载荷与过期状态、GraphQL 查询与变量、无需 .proto 的 gRPC/Protobuf 线缆结构、Query/Cookie/Multipart 表单及图片内联预览。"
+    },
+    {
+      "title": "实时断点、Map Local 与并发重放",
+      "desc": "随时暂停并实时改写请求或响应，一键将抓包结果保存为本地 Mock，支持 HTTP/SOCKS5 上游代理链与高并发压力重放。"
+    },
+    {
+      "title": "iOS / Android 真机一键配证",
+      "desc": "内置局域网配证门户，动态签发符合苹果与安卓规范的 365 天叶子证书；支持 SSL Pinning 域名通配符绕过列表，彻底避免证书锁定报错。"
+    },
+    {
+      "title": "会话归档、跨工具互通与 Schema Diff",
+      "desc": "支持 .jman 完整会话归档与 HAR 1.2 导入导出，一键复制为 cURL / JS fetch() / Python requests，支持基准对比自动发现接口延迟劣化与 JSON 结构漂移。"
+    }
+  ],
+  "workflow_title": "零全局干扰，专注目标终端抓包。",
+  "workflow_subtitle": "支持单终端环境变量精准抓包，同时与 JetClash 等代理工具自动级联共存，并具备异常崩溃自动恢复系统代理保护。",
+  "workflow_link": "查看定向终端抓包指南 →",
+  "workflow_steps": [
+    "在顶部工具栏一键复制 shell 环境变量，仅让当前终端内的 curl、Node.js、Python、Go 或 Rust 流量经由 127.0.0.1:8888 并自动信任根证书。",
+    "在多列排序工作台中实时查看 HTTP/2 瀑布耗时、JWT 声明、GraphQL、gRPC 帧结构以及可折叠的 JSON / Table 视图。",
+    "一键挂载断点改包、生成 Map Local Mock，或保存基准会话自动追踪新版接口的 Schema 漂移与回归问题。"
+  ],
+  "download_title": "全平台原生编译，开箱即用。",
+  "download_subtitle": "针对 Apple Silicon (M1–M4) 提供原生 arm64 优化构建，同时提供 Intel Mac、Windows 与 Linux 版本。",
+  "download_all_releases": "查看所有 GitHub Releases 与 SHA256 校验 →",
+  "downloads": [
+    {
+      "platform": "macOS (Apple Silicon)",
+      "detail": "原生 Metal GPU 加速 · M1 / M2 / M3 / M4 (.dmg & .app.tar.gz)",
+      "arch": "arm64",
+      "action": "前往下载",
+      "href": "https://github.com/ultimatevegance/jetman/releases"
+    },
+    {
+      "platform": "macOS (Intel)",
+      "detail": "原生 macOS x86_64 安装包 (.dmg & .app.tar.gz)",
+      "arch": "x86_64",
+      "action": "前往下载",
+      "href": "https://github.com/ultimatevegance/jetman/releases"
+    },
+    {
+      "platform": "Windows",
+      "detail": "DirectX GPU 加速桌面端压缩包 (.zip)",
+      "arch": "x86_64",
+      "action": "前往下载",
+      "href": "https://github.com/ultimatevegance/jetman/releases"
+    },
+    {
+      "platform": "Linux",
+      "detail": "Vulkan / Wayland & X11 桌面端二进制 (.tar.gz)",
+      "arch": "x86_64",
+      "action": "前往下载",
+      "href": "https://github.com/ultimatevegance/jetman/releases"
+    }
+  ],
+  "faq_title": "常见问题",
+  "faq_subtitle": "为开发者日常工作环境量身打磨的安全与兼容设计。",
+  "faqs": [
+    {
+      "q": "JetMan 可以与 JetClash 或其他 VPN / 代理工具同时使用吗？",
+      "a": "完全可以。开启 macOS 系统代理时，JetMan 会自动快照原有代理（例如 127.0.0.1:7890 的 JetClash）并级联为 HTTP 或 SOCKS5 上游代理；退出或异常重启时自动恢复原有网络配置。"
+    },
+    {
+      "q": "真机 iOS 和 Android 的 HTTPS / WSS / SSE 证书配置麻烦吗？",
+      "a": "只需打开“移动端与证书”页面，开启局域网连接并手机扫码，即可直接下载 iOS .mobileconfig 描述文件或 Android .crt 根证书。JetMan 动态签发带完整 SAN 的 365 天叶子证书，一次信任全协议解密。"
+    },
+    {
+      "q": "导出 HAR / cURL 或开启本地 MCP 会泄露 Token 吗？",
+      "a": "不会。JetMan 默认开启敏感信息脱敏，在 cURL、JS fetch()、Python requests、HAR 1.2 及仅监听 127.0.0.1 的 MCP 服务中自动隐藏 Authorization、Cookie、Set-Cookie 与各类 API Key。"
+    },
+    {
+      "q": "为什么采用 Rust + GPUI 而不是 Electron？",
+      "a": "生产级抓包往往面对数千条请求与数 MB 的 JSON / SSE 数据。GPUI 直接通过 Metal / DirectX / Vulkan 进行 GPU 渲染并结合虚拟列表，内存占用仅为 Electron 应用的几分之一，滚动始终如丝般顺滑。"
+    }
+  ],
+  "footer_copy": "JetMan · 基于 Rust 与 GPUI 打造的开源专业 HTTP 调试与抓包工具。",
+  "footer_releases": "版本发布",
+  "footer_issues": "问题反馈"
+}

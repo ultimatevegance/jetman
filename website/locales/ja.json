@@ -1,0 +1,149 @@
+{
+  "meta_title": "JetMan — ネイティブ Rust + GPUI HTTP デバッガー＆インスペクター",
+  "meta_description": "Rust と GPUI で構築された GPU アクセラレーション対応の HTTP/2・HTTPS・WSS・SSE・GraphQL・gRPC・MCP プロキシデバッガー。Apple Silicon・Windows・Linux 対応。",
+  "nav_features": "機能",
+  "nav_workflow": "ワークフロー",
+  "nav_download": "ダウンロード",
+  "nav_faq": "FAQ",
+  "label_language": "言語",
+  "label_theme": "テーマ",
+  "theme_system": "システム",
+  "theme_light": "ライト",
+  "theme_dark": "ダーク",
+  "hero_badge": "オープンソース · Rust & GPUI · Apple Silicon ネイティブ対応",
+  "hero_title": "あらゆる通信を、ネイティブ GPU 速度で可視化。",
+  "hero_subtitle": "JetMan は Rust と GPUI で構築された高速な HTTP/2・HTTPS・WebSocket・SSE・GraphQL・gRPC デバッグプロキシです。Proxyman の洗練さと Charles の多機能性を、Electron なしの軽快さで実現します。",
+  "hero_cta_primary": "Apple Silicon 版をダウンロード",
+  "hero_cta_sub": "macOS arm64 · Intel · Windows · Linux",
+  "hero_cta_secondary": "GitHub で見る",
+  "preview_switch_label": "スクリーンショット",
+  "preview_zoom_label": "画像を拡大",
+  "dialog_close": "閉じる",
+  "shots": [
+    {
+      "id": "traffic",
+      "label": "トラフィック＆解析",
+      "caption": "複数列ソート対応テーブル、ドメイン/アプリプロセスツリー、折りたたみ可能な JSON・テーブル表示、JWT/GraphQL/gRPC デコーダー、ゼロ OOM ストリーミング転送を搭載。"
+    },
+    {
+      "id": "compose",
+      "label": "リクエスト作成",
+      "caption": "キャプチャ済み通信の編集・再送や cURL インポートに対応。Pretty / Table / Raw / Hex レスポンス解析と並列負荷リプレイ（P50/P95/Max 集計）を備えています。"
+    },
+    {
+      "id": "rules",
+      "label": "Rules-as-Code",
+      "caption": "Git 管理できる rules.jetman.toml で Map Local、Map Remote、正規表現書き換え、ヘッダー注入、スロットリング、ライブブレークポイントを制御し、Before → After 差分を追跡します。"
+    },
+    {
+      "id": "mobile",
+      "label": "モバイル＆CA証明書",
+      "caption": "Wi-Fi 経由の QR コードで iOS .mobileconfig や Android .crt をワンタップ導入。実機上の HTTPS・WSS・SSE 通信を安全に復号できます。"
+    },
+    {
+      "id": "settings",
+      "label": "HeroUI テーマ＆設定",
+      "caption": "9 種類の HeroUI テーマ、透過ブラー、上下/左右スプリット切替、回線速度シミュレーション、HTTP/SOCKS5 上流プロキシ、5 言語即時切替に対応。"
+    }
+  ],
+  "stack_pills": [
+    "Rust + GPUI (120fps)",
+    "HTTP/2 & TLS 1.3 復号",
+    "WSS · SSE · GraphQL · gRPC",
+    "Apple Silicon (arm64)",
+    "TOML ルール定義",
+    "内蔵ローカル AI MCP サーバー"
+  ],
+  "features_title": "本番開発の現場に耐えるプロフェッショナル設計。",
+  "features_subtitle": "バックエンド、モバイル、AI エンジニアが毎日使うデバッグ機能を、省メモリなネイティブバイナリに凝縮しました。",
+  "features": [
+    {
+      "title": "HTTP/2・WSS・SSE・AI ストリーム解析",
+      "desc": "ALPN HTTP/2 MITM、WebSocket 双方向フレームタイムライン、OpenAI / Anthropic / Gemini SSE のテキスト結合・ツール呼び出し・TTFT 計測に標準対応。"
+    },
+    {
+      "title": "ゼロ OOM ストリーミング保護",
+      "desc": "8MB を超えるメディアや大容量バイナリは自動的にメモリ制限付きプレビューへ切り替えて透過転送し、高負荷時でもデスクトップを重くしません。"
+    },
+    {
+      "title": "プロトコル＆ペイロード自動デコード",
+      "desc": "JWT クレームと有効期限、GraphQL クエリ/変数、スキーマ不要の gRPC/Protobuf ワイヤー解析、Query/Cookie/Multipart テーブル、画像インライン表示を搭載。"
+    },
+    {
+      "title": "ブレークポイント・Map Local・並列負荷再送",
+      "desc": "通信中のリクエスト/レスポンスを一時停止して編集でき、レスポンスからワンクリックでローカルモックを作成。HTTP/SOCKS5 上流連携や並列ベンチマークにも対応。"
+    },
+    {
+      "title": "iOS / Android 実機への高速証明書導入",
+      "desc": "内蔵 LAN ポータルから 365 日有効なリーフ証明書対応のルート CA を QR 配布。SSL Pinning バイパスリストによりピンニング済みアプリも問題なく動作します。"
+    },
+    {
+      "title": "セッション保存・HAR 互換・スキーマ差分",
+      "desc": ".jman アーカイブと HAR 1.2 の入出力、cURL / JS fetch() / Python requests への変換に加え、ベースライン比較でステータス回帰や JSON スキーマ変化を検出します。"
+    }
+  ],
+  "workflow_title": "グローバル環境を汚さず、狙った通信だけを取得。",
+  "workflow_subtitle": "特定ターミナルだけのピンポイント取得に加え、既存プロキシとの自動チェーンやクラッシュ時の OS プロキシ自動復元を備えています。",
+  "workflow_link": "ターゲットキャプチャガイドを読む →",
+  "workflow_steps": [
+    "ツールバーからシェル環境変数スニペットをコピーし、そのターミナル内の curl・Node.js・Python・Go・Rust 通信だけを 127.0.0.1:8888 経由＆ルート CA 信頼付きでルーティングします。",
+    "HTTP/2 ウォーターフォール、JWT、GraphQL、gRPC フレーム、折りたたみ可能な JSON / Table ビューでリアルタイムに詳細を確認します。",
+    "ブレークポイントでの書き換え、ワンクリック Map Local モック作成、ベースライン保存による API スキーマドリフト検出までを一気通貫で行えます。"
+  ],
+  "download_title": "主要 OS 向けネイティブビルド。",
+  "download_subtitle": "Apple Silicon (arm64) を筆頭に、Intel Mac・Windows・Linux 向けバイナリを提供します。",
+  "download_all_releases": "GitHub Releases と SHA256SUMS を確認 →",
+  "downloads": [
+    {
+      "platform": "macOS (Apple Silicon)",
+      "detail": "Metal GPU ネイティブ · M1 / M2 / M3 / M4 (.dmg & .app.tar.gz)",
+      "arch": "arm64",
+      "action": "Releases",
+      "href": "https://github.com/ultimatevegance/jetman/releases"
+    },
+    {
+      "platform": "macOS (Intel)",
+      "detail": "macOS x86_64 ネイティブパッケージ (.dmg & .app.tar.gz)",
+      "arch": "x86_64",
+      "action": "Releases",
+      "href": "https://github.com/ultimatevegance/jetman/releases"
+    },
+    {
+      "platform": "Windows",
+      "detail": "DirectX GPU アクセラレーション版 (.zip)",
+      "arch": "x86_64",
+      "action": "Releases",
+      "href": "https://github.com/ultimatevegance/jetman/releases"
+    },
+    {
+      "platform": "Linux",
+      "detail": "Vulkan / Wayland & X11 バイナリ (.tar.gz)",
+      "arch": "x86_64",
+      "action": "Releases",
+      "href": "https://github.com/ultimatevegance/jetman/releases"
+    }
+  ],
+  "faq_title": "よくある質問",
+  "faq_subtitle": "日々の開発環境で安全・高速に使うための設計について。",
+  "faqs": [
+    {
+      "q": "JetClash や他の VPN / プロキシと併用できますか？",
+      "a": "はい。macOS のシステムプロキシを有効化すると既存プロキシをスナップショットし、HTTP または SOCKS5 上流プロキシとして自動連結します。終了時や異常終了後も元の設定を復元します。"
+    },
+    {
+      "q": "iOS / Android 実機の HTTPS・WSS・SSE 復号に対応していますか？",
+      "a": "はい。「モバイル＆CA」画面で LAN 接続を有効にして QR コードを読み取るだけで、iOS .mobileconfig または Android .crt を導入でき、HTTPS・WSS・SSE をまとめて復号できます。"
+    },
+    {
+      "q": "エクスポートや MCP 経由で認証トークンが漏洩しませんか？",
+      "a": "いいえ。デフォルトで秘匿情報のマスク機能が有効になっており、cURL・JS fetch()・Python requests・HAR 1.2・ループバック限定 MCP サーバーのすべてで Authorization・Cookie・API キーを自動マスクします。"
+    },
+    {
+      "q": "なぜ Electron ではなく Rust + GPUI なのですか？",
+      "a": "実務のデバッグでは数千件のリクエストや大容量 JSON/SSE が蓄積します。GPUI は Metal / DirectX / Vulkan で直接描画するため、極めて少ないメモリで 120fps の滑らかな操作を維持できます。"
+    }
+  ],
+  "footer_copy": "JetMan · Rust と GPUI で作られたオープンソース HTTP デバッガー＆インスペクター。",
+  "footer_releases": "リリース",
+  "footer_issues": "課題報告"
+}

@@ -1,4 +1,6 @@
-use anyhow::{Context, Result, anyhow};
+#[cfg(target_os = "macos")]
+use anyhow::Context;
+use anyhow::{Result, anyhow};
 use serde::{Deserialize, Serialize};
 use std::path::Path;
 

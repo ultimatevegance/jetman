@@ -2,6 +2,7 @@ mod breakpoint;
 mod compare;
 mod compose;
 mod focus;
+pub(crate) mod i18n;
 pub(crate) mod icons;
 mod import_modal;
 mod json_view;
@@ -29,9 +30,8 @@ use gpui_kit::component::{
 use icons::Icon;
 use jetman_core::{
     BodyData, ExchangeStore, FilterQuery, HeaderEntry, HttpExchange, MutationPhase, MutationStep,
-    ProtocolKind, RedactionPolicy, SessionArchive, SortColumn, SortOrder, SortSpec, TimingMetrics,
-    WsDirection, WsFrame, WsOpcode, import_har, parse_curl, to_curl, to_fetch_js, to_har,
-    to_python_requests,
+    ProtocolKind, RedactionPolicy, SessionArchive, SortColumn, SortOrder, SortSpec, WsDirection,
+    import_har, parse_curl, to_curl, to_fetch_js, to_har, to_python_requests,
 };
 use jetman_os::{
     DetectedProxy, ShellKind, SystemProxyManager, detect_lan_ipv4, detect_local_proxies,
@@ -42,7 +42,6 @@ use jetman_proxy::{
     ProxyCommand, ProxyStatus, RepeatBatchConfig, RepeatBatchStats,
 };
 use jetman_rules::{Rule, RuleAction, RuleSet};
-use jiff::{SignedDuration, Timestamp};
 use mobile::MobilePlatform;
 use std::{
     collections::HashSet,
@@ -52,9 +51,19 @@ use std::{
     time::{Duration, Instant},
 };
 use theme::*;
-use uuid::Uuid;
 
 pub use shell::install;
+
+pub(super) fn display_home_path(path: &std::path::Path) -> String {
+    let raw = path.display().to_string();
+    if let Ok(home) = std::env::var("HOME")
+        && !home.is_empty()
+        && let Some(rest) = raw.strip_prefix(&home)
+    {
+        return format!("~{rest}");
+    }
+    raw
+}
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Page {
@@ -88,12 +97,12 @@ impl Page {
 
     pub fn label(self) -> &'static str {
         match self {
-            Self::Traffic => "Traffic",
-            Self::Compose => "Compose",
-            Self::Rules => "Rules",
-            Self::Compare => "Compare",
-            Self::Mobile => "Mobile & CA",
-            Self::Settings => "Settings",
+            Self::Traffic => i18n::t("nav.traffic"),
+            Self::Compose => i18n::t("nav.compose"),
+            Self::Rules => i18n::t("nav.rules"),
+            Self::Compare => i18n::t("nav.compare"),
+            Self::Mobile => i18n::t("nav.mobile"),
+            Self::Settings => i18n::t("nav.settings"),
         }
     }
 
@@ -337,10 +346,8 @@ impl JetMan {
         let focus = cx.focus_handle();
         focus.focus(w, cx);
 
-        let search = cx.new(|cx| {
-            InputState::new(w, cx)
-                .placeholder("Filter: status:>=400 method:POST host:api proto:sse")
-        });
+        let search =
+            cx.new(|cx| InputState::new(w, cx).placeholder(i18n::t("header.search_placeholder")));
         let compose_url = cx.new(|cx| {
             let mut s = InputState::new(w, cx).placeholder("https://httpbin.org/anything");
             s.set_value("https://httpbin.org/anything", w, cx);
@@ -463,7 +470,15 @@ impl JetMan {
         };
 
         let mut initial_store = ExchangeStore::default();
-        if prefs.restore_session
+        let demo_mode = std::env::var("JETMAN_DEMO").is_ok_and(|v| v == "1" || v == "true");
+        let mut initial_compose_last = None;
+        if demo_mode {
+            let demo_items = crate::demo::build_sample_session(900_000);
+            initial_compose_last = demo_items.get(1).map(|e| e.id);
+            for ex in demo_items {
+                initial_store.upsert(ex);
+            }
+        } else if prefs.restore_session
             && let Ok(raw) = std::fs::read_to_string(session_file_path(&root))
             && let Ok(archive) = SessionArchive::from_json(&raw)
         {
@@ -478,7 +493,47 @@ impl JetMan {
             &FilterQuery::default(),
             &initial_sort,
         );
-        let initial_selected = initial_ids.first().copied();
+        let initial_selected = if demo_mode {
+            initial_compose_last.or_else(|| initial_ids.first().copied())
+        } else {
+            initial_ids.first().copied()
+        };
+        let initial_page = match std::env::var("JETMAN_PAGE")
+            .unwrap_or_default()
+            .to_ascii_lowercase()
+            .as_str()
+        {
+            "compose" => Page::Compose,
+            "rules" => Page::Rules,
+            "compare" => Page::Compare,
+            "mobile" => Page::Mobile,
+            "settings" => Page::Settings,
+            _ => Page::Traffic,
+        };
+        let initial_settings_tab = match std::env::var("JETMAN_SETTINGS_TAB")
+            .unwrap_or_default()
+            .to_ascii_lowercase()
+            .as_str()
+        {
+            "certs" => settings::SettingsSection::Certificates,
+            "mcp" => settings::SettingsSection::AgentMcp,
+            "appearance" => settings::SettingsSection::Appearance,
+            "general" => settings::SettingsSection::General,
+            _ => settings::SettingsSection::Proxy,
+        };
+        let initial_inspector_tab = match std::env::var("JETMAN_INSPECTOR_TAB")
+            .unwrap_or_default()
+            .to_ascii_lowercase()
+            .as_str()
+        {
+            "request" => InspectorTab::Request,
+            "response" => InspectorTab::Response,
+            "stream" => InspectorTab::Stream,
+            "trace" => InspectorTab::Trace,
+            "overview" => InspectorTab::Overview,
+            _ if demo_mode => InspectorTab::Response,
+            _ => InspectorTab::Overview,
+        };
 
         let initial_split = if prefs.split_right {
             SplitLayout::Right
@@ -511,7 +566,7 @@ impl JetMan {
             selected_host: None,
             selected_app: None,
             sort_keys: initial_sort,
-            inspector_tab: InspectorTab::Overview,
+            inspector_tab: initial_inspector_tab,
             body_mode: BodyMode::Pretty,
             json_collapsed: HashSet::new(),
             split_layout: initial_split,
@@ -527,7 +582,7 @@ impl JetMan {
             bp_headers_input,
             bp_body_input,
             bp_loaded_id: None,
-            page: Page::Traffic,
+            page: initial_page,
             focus,
             traffic_scroll: UniformListScrollHandle::new(),
             search,
@@ -536,7 +591,7 @@ impl JetMan {
             compose_headers,
             compose_body,
             compose_sending: false,
-            compose_last_id: None,
+            compose_last_id: initial_compose_last,
             rules_show_toml: false,
             rule_editor: None,
             import_open: false,
@@ -550,7 +605,7 @@ impl JetMan {
             sys_proxy_active: false,
             sys_proxy_service: None,
             mcp_status: initial_mcp,
-            settings_tab: settings::SettingsSection::default(),
+            settings_tab: initial_settings_tab,
             glass_slider,
             detected_proxies,
             upstream_input,
@@ -1265,6 +1320,13 @@ impl JetMan {
         cx.notify();
     }
 
+    pub fn apply_language(&mut self, tag: String, cx: &mut Context<Self>) {
+        self.prefs.language = tag;
+        self.save_prefs();
+        i18n::activate(&self.prefs.language, cx);
+        cx.notify();
+    }
+
     pub fn apply_design_theme(
         &mut self,
         design: DesignTheme,
@@ -1875,394 +1937,27 @@ impl JetMan {
         cx.notify();
     }
 
-    /// Loads a realistic synthetic session (OpenAI SSE stream with tool call,
-    /// mutated checkout API with Rule Hit Trace, MCP JSON-RPC call, and 422 error)
-    /// so developers can explore every JetMan inspector capability right away.
     pub fn load_sample_session(&mut self, cx: &mut Context<Self>) {
-        let mut next = || {
-            self.sample_seq += 1;
-            self.sample_seq
-        };
-        let now = Timestamp::now();
-
-        let sse_payload = "\
-data: {\"choices\":[{\"delta\":{\"reasoning_content\":\"Checking Tokyo weather via tool...\"}}]}\n\n\
-data: {\"choices\":[{\"delta\":{\"content\":\"Let me check the current weather in Tokyo for you. \"}}]}\n\n\
-data: {\"choices\":[{\"delta\":{\"tool_calls\":[{\"index\":0,\"function\":{\"name\":\"get_weather\",\"arguments\":\"{\\\"city\\\":\\\"Tokyo\\\",\\\"unit\\\":\\\"C\\\"}\"}}]}}]}\n\n\
-data: {\"choices\":[{\"delta\":{\"content\":\"It is currently 14°C and clear.\"}}],\"usage\":{\"prompt_tokens\":128,\"completion_tokens\":34}}\n\n\
-data: [DONE]\n\n";
-
-        let samples = vec![
-            HttpExchange {
-                id: next(),
-                uuid: Uuid::new_v4(),
-                started_at: now - SignedDuration::from_secs(42),
-                client_app: Some("Node.js".into()),
-                method: "POST".into(),
-                scheme: "https".into(),
-                host: "api.openai.com".into(),
-                port: 443,
-                path: "/v1/chat/completions".into(),
-                query: None,
-                protocol: ProtocolKind::Sse,
-                decrypted: true,
-                status: Some(200),
-                reason: Some("OK".into()),
-                request_headers: vec![
-                    HeaderEntry::new("Authorization", "Bearer sk-demo-redacted-9812"),
-                    HeaderEntry::new("Content-Type", "application/json"),
-                ],
-                response_headers: vec![
-                    HeaderEntry::new("content-type", "text/event-stream; charset=utf-8"),
-                    HeaderEntry::new("x-request-id", "req_jetman_sse_01"),
-                ],
-                request_body: BodyData::from_bytes(
-                    br#"{"model":"gpt-4.1","stream":true,"messages":[{"role":"user","content":"Weather in Tokyo?"}]}"#.to_vec(),
-                    None,
-                ),
-                response_body: BodyData::from_bytes(sse_payload.as_bytes().to_vec(), None),
-                ws_frames: vec![],
-                timing: TimingMetrics {
-                    dns_ms: Some(8.2),
-                    connect_ms: Some(24.1),
-                    tls_ms: Some(38.6),
-                    ttfb_ms: Some(242.0),
-                    download_ms: Some(612.5),
-                    total_ms: Some(925.4),
-                },
-                mutations: vec![],
-                upstream: Some("http://127.0.0.1:7890".into()),
-                error: None,
-                completed: true,
-            },
-            HttpExchange {
-                id: next(),
-                uuid: Uuid::new_v4(),
-                started_at: now - SignedDuration::from_secs(28),
-                client_app: Some("JetMan App".into()),
-                method: "GET".into(),
-                scheme: "https".into(),
-                host: "api.shop.dev".into(),
-                port: 443,
-                path: "/v1/orders/48210".into(),
-                query: Some("expand=items&currency=USD&include_tax=true".into()),
-                protocol: ProtocolKind::Http2,
-                decrypted: true,
-                status: Some(200),
-                reason: Some("OK".into()),
-                request_headers: vec![
-                    HeaderEntry::new("Accept", "application/json"),
-                    HeaderEntry::new(
-                        "Authorization",
-                        "Bearer eyJhbGciOiJSUzI1NiIsInR5cCI6IkpXVCJ9.eyJzdWIiOiJ1c3JfOTJhMSIsImlzcyI6ImF1dGguc2hvcC5kZXYiLCJ0aWVyIjoicHJvIiwic2NvcGUiOiJvcmRlcnM6cmVhZCBvcmRlcnM6d3JpdGUiLCJleHAiOjE5MDAwMDAwMDB9.demo_sig",
-                    ),
-                    HeaderEntry::new("Cookie", "session_id=jm_8812a; region=us-west; theme=dark"),
-                    HeaderEntry::new("X-JetMan-Debug", "1"),
-                ],
-                response_headers: vec![
-                    HeaderEntry::new("content-type", "application/json"),
-                    HeaderEntry::new(
-                        "set-cookie",
-                        "jm_session=tok_9402ab; Path=/; HttpOnly; Secure; SameSite=Lax; Max-Age=86400",
-                    ),
-                    HeaderEntry::new("x-jetman-rewritten", "true"),
-                ],
-                request_body: BodyData::default(),
-                response_body: BodyData::from_bytes(
-                    br#"{"id":"48210","currency":"USD","total_cents":4900,"beta_checkout":true,"customer":{"id":"cus_92a1","tier":"pro","verified":true},"pricing":{"subtotal":4500,"tax":400,"discount":null},"items":[{"sku":"JM-PRO-1","name":"JetMan License","qty":1,"price":4500},{"sku":"JM-SUP-2","name":"Priority Support","qty":1,"price":400}]}"#
-                        .to_vec(),
-                    None,
-                ),
-                ws_frames: vec![],
-                timing: TimingMetrics {
-                    dns_ms: Some(3.0),
-                    connect_ms: Some(14.5),
-                    tls_ms: Some(22.0),
-                    ttfb_ms: Some(48.2),
-                    download_ms: Some(4.1),
-                    total_ms: Some(91.8),
-                },
-                mutations: vec![
-                    MutationStep {
-                        rule_name: "Inject Debug Header".into(),
-                        action: "Req Header".into(),
-                        phase: MutationPhase::Request,
-                        summary: "Set request header `X-JetMan-Debug`".into(),
-                        before: None,
-                        after: Some("X-JetMan-Debug: 1".into()),
-                    },
-                    MutationStep {
-                        rule_name: "Enable Beta Checkout".into(),
-                        action: "Rewrite Body".into(),
-                        phase: MutationPhase::Response,
-                        summary: "Rewrote response body matching /\"beta_checkout\":false/".into(),
-                        before: Some(r#"{"id":"48210","beta_checkout":false}"#.into()),
-                        after: Some(r#"{"id":"48210","beta_checkout":true}"#.into()),
-                    },
-                ],
-                upstream: None,
-                error: None,
-                completed: true,
-            },
-            HttpExchange {
-                id: next(),
-                uuid: Uuid::new_v4(),
-                started_at: now - SignedDuration::from_secs(15),
-                client_app: Some("Agent".into()),
-                method: "POST".into(),
-                scheme: "https".into(),
-                host: "mcp.internal.dev".into(),
-                port: 443,
-                path: "/mcp".into(),
-                query: None,
-                protocol: ProtocolKind::Mcp,
-                decrypted: true,
-                status: Some(200),
-                reason: Some("OK".into()),
-                request_headers: vec![
-                    HeaderEntry::new("Content-Type", "application/json"),
-                    HeaderEntry::new("mcp-session-id", "sess_9f20a1"),
-                ],
-                response_headers: vec![HeaderEntry::new("content-type", "application/json")],
-                request_body: BodyData::from_bytes(
-                    br#"{"jsonrpc":"2.0","id":7,"method":"tools/call","params":{"name":"query_orders","arguments":{"limit":10}}}"#.to_vec(),
-                    None,
-                ),
-                response_body: BodyData::from_bytes(
-                    br#"{"jsonrpc":"2.0","id":7,"result":{"content":[{"type":"text","text":"Returned 10 orders"}]}}"#.to_vec(),
-                    None,
-                ),
-                ws_frames: vec![],
-                timing: TimingMetrics {
-                    connect_ms: Some(6.0),
-                    tls_ms: Some(11.4),
-                    ttfb_ms: Some(31.2),
-                    download_ms: Some(2.4),
-                    total_ms: Some(51.0),
-                    ..Default::default()
-                },
-                mutations: vec![],
-                upstream: None,
-                error: None,
-                completed: true,
-            },
-            HttpExchange {
-                id: next(),
-                uuid: Uuid::new_v4(),
-                started_at: now - SignedDuration::from_secs(3),
-                client_app: Some("iOS Simulator".into()),
-                method: "POST".into(),
-                scheme: "https".into(),
-                host: "api.shop.dev".into(),
-                port: 443,
-                path: "/v1/checkout".into(),
-                query: None,
-                protocol: ProtocolKind::Http1,
-                decrypted: true,
-                status: Some(422),
-                reason: Some("Unprocessable Entity".into()),
-                request_headers: vec![
-                    HeaderEntry::new("Content-Type", "application/json"),
-                    HeaderEntry::new("Cookie", "session=secret_cookie_val"),
-                ],
-                response_headers: vec![HeaderEntry::new("content-type", "application/json")],
-                request_body: BodyData::from_bytes(
-                    br#"{"coupon":"WINTER26","items":[{"sku":"JM-1","qty":0}]}"#.to_vec(),
-                    None,
-                ),
-                response_body: BodyData::from_bytes(
-                    br#"{"error":{"code":"INVALID_QTY","field":"items[0].qty","message":"Quantity must be >= 1"}}"#.to_vec(),
-                    None,
-                ),
-                ws_frames: vec![],
-                timing: TimingMetrics {
-                    connect_ms: Some(18.0),
-                    tls_ms: Some(25.0),
-                    ttfb_ms: Some(185.0),
-                    download_ms: Some(3.0),
-                    total_ms: Some(231.0),
-                    ..Default::default()
-                },
-                mutations: vec![],
-                upstream: None,
-                error: None,
-                completed: true,
-            },
-            HttpExchange {
-                id: next(),
-                uuid: Uuid::new_v4(),
-                started_at: now - SignedDuration::from_secs(6),
-                client_app: Some("Web Dashboard".into()),
-                method: "POST".into(),
-                scheme: "https".into(),
-                host: "api.shop.dev".into(),
-                port: 443,
-                path: "/graphql".into(),
-                query: None,
-                protocol: ProtocolKind::GraphQl,
-                decrypted: true,
-                status: Some(200),
-                reason: Some("OK".into()),
-                request_headers: vec![
-                    HeaderEntry::new("Content-Type", "application/json"),
-                    HeaderEntry::new("Accept", "application/json"),
-                ],
-                response_headers: vec![HeaderEntry::new("content-type", "application/json")],
-                request_body: BodyData::from_bytes(
-                    br#"{"operationName":"GetOrderDetails","query":"query GetOrderDetails($id: ID!, $withItems: Boolean!) {\n  order(id: $id) {\n    id\n    status\n    totalCents\n    items @include(if: $withItems) { sku name qty }\n  }\n}","variables":{"id":"48210","withItems":true}}"#.to_vec(),
-                    None,
-                ),
-                response_body: BodyData::from_bytes(
-                    br#"{"data":{"order":{"id":"48210","status":"PAID","totalCents":4900,"items":[{"sku":"JM-PRO-1","name":"JetMan License","qty":1}]}}}"#.to_vec(),
-                    None,
-                ),
-                ws_frames: vec![],
-                timing: TimingMetrics {
-                    dns_ms: Some(2.1),
-                    connect_ms: Some(11.4),
-                    tls_ms: Some(19.2),
-                    ttfb_ms: Some(38.5),
-                    download_ms: Some(2.4),
-                    total_ms: Some(73.6),
-                },
-                mutations: vec![],
-                upstream: None,
-                error: None,
-                completed: true,
-            },
-            HttpExchange {
-                id: next(),
-                uuid: Uuid::new_v4(),
-                started_at: now - SignedDuration::from_secs(3),
-                client_app: Some("Go Backend".into()),
-                method: "POST".into(),
-                scheme: "https".into(),
-                host: "grpc.shop.dev".into(),
-                port: 443,
-                path: "/shop.v1.OrderService/GetOrder".into(),
-                query: None,
-                protocol: ProtocolKind::Grpc,
-                decrypted: true,
-                status: Some(200),
-                reason: Some("OK".into()),
-                request_headers: vec![
-                    HeaderEntry::new("Content-Type", "application/grpc+proto"),
-                    HeaderEntry::new("TE", "trailers"),
-                ],
-                response_headers: vec![
-                    HeaderEntry::new("content-type", "application/grpc+proto"),
-                    HeaderEntry::new("grpc-status", "0"),
-                ],
-                request_body: BodyData::from_bytes(sample_grpc_request(), None),
-                response_body: BodyData::from_bytes(sample_grpc_response(), None),
-                ws_frames: vec![],
-                timing: TimingMetrics {
-                    dns_ms: Some(1.4),
-                    connect_ms: Some(6.8),
-                    tls_ms: Some(12.1),
-                    ttfb_ms: Some(18.0),
-                    download_ms: Some(1.2),
-                    total_ms: Some(39.5),
-                },
-                mutations: vec![],
-                upstream: None,
-                error: None,
-                completed: true,
-            },
-            HttpExchange {
-                id: next(),
-                uuid: Uuid::new_v4(),
-                started_at: now - SignedDuration::from_secs(1),
-                client_app: Some("iOS App".into()),
-                method: "GET".into(),
-                scheme: "wss".into(),
-                host: "realtime.shop.dev".into(),
-                port: 443,
-                path: "/v1/stream".into(),
-                query: Some("channel=orders".into()),
-                protocol: ProtocolKind::WebSocket,
-                decrypted: true,
-                status: Some(101),
-                reason: Some("Switching Protocols".into()),
-                request_headers: vec![
-                    HeaderEntry::new("Upgrade", "websocket"),
-                    HeaderEntry::new("Connection", "Upgrade"),
-                    HeaderEntry::new("Sec-WebSocket-Version", "13"),
-                ],
-                response_headers: vec![
-                    HeaderEntry::new("Upgrade", "websocket"),
-                    HeaderEntry::new("Connection", "Upgrade"),
-                ],
-                request_body: BodyData::default(),
-                response_body: BodyData::default(),
-                ws_frames: vec![
-                    WsFrame {
-                        index: 1,
-                        timestamp: now - SignedDuration::from_secs(1),
-                        direction: WsDirection::ClientToServer,
-                        opcode: WsOpcode::Text,
-                        size: 52,
-                        payload_text: Some(r#"{"op":"subscribe","channel":"orders","order_id":"48210"}"#.into()),
-                    },
-                    WsFrame {
-                        index: 2,
-                        timestamp: now - SignedDuration::from_secs(1),
-                        direction: WsDirection::ServerToClient,
-                        opcode: WsOpcode::Text,
-                        size: 46,
-                        payload_text: Some(r#"{"op":"subscribed","status":"ok","seq":1024}"#.into()),
-                    },
-                    WsFrame {
-                        index: 3,
-                        timestamp: now,
-                        direction: WsDirection::ServerToClient,
-                        opcode: WsOpcode::Text,
-                        size: 88,
-                        payload_text: Some(r#"{"event":"order.updated","order_id":"48210","state":"paid","total_cents":4900}"#.into()),
-                    },
-                    WsFrame {
-                        index: 4,
-                        timestamp: now,
-                        direction: WsDirection::ClientToServer,
-                        opcode: WsOpcode::Ping,
-                        size: 4,
-                        payload_text: Some("ping".into()),
-                    },
-                ],
-                timing: TimingMetrics {
-                    connect_ms: Some(16.4),
-                    tls_ms: Some(21.8),
-                    ttfb_ms: Some(19.2),
-                    total_ms: Some(1240.0),
-                    ..Default::default()
-                },
-                mutations: vec![],
-                upstream: None,
-                error: None,
-                completed: false,
-            },
-        ];
-
-        let first_id = samples[1].id;
+        let samples = crate::demo::build_sample_session(self.sample_seq);
+        self.sample_seq += samples.len() as u64;
+        let first_id = samples.get(1).map(|e| e.id);
         for ex in samples {
             self.store.upsert(ex);
         }
-        self.selected_id = Some(first_id);
+        self.selected_id = first_id;
         self.inspector_tab = InspectorTab::Response;
         self.json_collapsed.clear();
         self.rebuild_filter(cx);
         self.sync_mcp_snapshot();
-        self.notify_toast(
-            "Loaded sample session (HTTP/2 + JWT + GraphQL + gRPC/Protobuf + SSE + WSS + MCP)",
-            NoticeKind::Success,
-            cx,
-        );
+        self.notify_toast(i18n::t("empty.load_sample"), NoticeKind::Success, cx);
     }
 }
 
 impl Drop for JetMan {
     fn drop(&mut self) {
-        self.auto_save_session();
+        if std::env::var("JETMAN_DEMO").is_err() {
+            self.auto_save_session();
+        }
     }
 }
 
@@ -2274,38 +1969,4 @@ fn dirs_default_save_dir(fallback: &std::path::Path) -> PathBuf {
                 .map(PathBuf::from)
         })
         .unwrap_or_else(|| fallback.to_path_buf())
-}
-
-fn wrap_grpc_frame(msg: &[u8]) -> Vec<u8> {
-    let mut out = Vec::with_capacity(5 + msg.len());
-    out.push(0u8); // uncompressed
-    out.extend_from_slice(&(msg.len() as u32).to_be_bytes());
-    out.extend_from_slice(msg);
-    out
-}
-
-fn sample_grpc_request() -> Vec<u8> {
-    // field 1 (string) = "48210", field 2 (varint/bool) = 1
-    let mut msg = vec![(1 << 3) | 2, 5];
-    msg.extend_from_slice(b"48210");
-    msg.extend_from_slice(&[2 << 3, 1]);
-    wrap_grpc_frame(&msg)
-}
-
-fn sample_grpc_response() -> Vec<u8> {
-    // Nested protobuf:
-    // customer (field 4): field 1 (string) = "cus_92a1", field 2 (string) = "pro"
-    let mut cust = vec![(1 << 3) | 2, 8];
-    cust.extend_from_slice(b"cus_92a1");
-    cust.extend_from_slice(&[(2 << 3) | 2, 3]);
-    cust.extend_from_slice(b"pro");
-
-    // order: field 1 (string) = "48210", field 2 (string) = "PAID", field 3 (varint) = 4900, field 4 (message) = cust
-    let mut msg = vec![(1 << 3) | 2, 5];
-    msg.extend_from_slice(b"48210");
-    msg.extend_from_slice(&[(2 << 3) | 2, 4]);
-    msg.extend_from_slice(b"PAID");
-    msg.extend_from_slice(&[3 << 3, 0xa4, 0x26, (4 << 3) | 2, cust.len() as u8]);
-    msg.extend_from_slice(&cust);
-    wrap_grpc_frame(&msg)
 }

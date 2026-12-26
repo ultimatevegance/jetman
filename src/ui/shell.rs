@@ -74,6 +74,7 @@ pub fn install(prefs: &Preferences, cx: &mut App) {
             MenuItem::action("Close Window", CloseWindow),
         ]),
     ]);
+    i18n::activate(&prefs.language, cx);
     theme::apply(Palette::new(prefs, cx.window_appearance()), cx);
 }
 
@@ -295,8 +296,12 @@ impl JetMan {
                         .border_color(p.amber.alpha(0.6))
                         .child(icon(Icon::Pause, 12., p.amber))
                         .child(
-                            text(format!("{count} Paused"), 12., p.amber)
-                                .font_weight(FontWeight::SEMIBOLD),
+                            text(
+                                i18n::tf("header.bp_paused", &[("count", &count.to_string())]),
+                                12.,
+                                p.amber,
+                            )
+                            .font_weight(FontWeight::SEMIBOLD),
                         )
                         .on_click(cx.listener(|app, _, w, cx| {
                             app.breakpoint_open = true;
@@ -324,7 +329,15 @@ impl JetMan {
                     .bg(p.soft)
                     .hover(move |s| s.bg(p.hover))
                     .child(icon(Icon::Collapse, 13., p.dim))
-                    .child(text(if is_right { "Bottom" } else { "Side" }, 11.5, p.ink))
+                    .child(text(
+                        if is_right {
+                            i18n::t("header.split_bottom")
+                        } else {
+                            i18n::t("header.split_side")
+                        },
+                        11.5,
+                        p.ink,
+                    ))
                     .on_click(cx.listener(|app, _, _, cx| {
                         app.split_layout = match app.split_layout {
                             SplitLayout::Bottom => SplitLayout::Right,
@@ -336,7 +349,7 @@ impl JetMan {
                 )
             })
             .child(
-                tool("open-import", "Import HAR / cURL (⌘I)", Icon::Paste, p)
+                tool("open-import", i18n::t("header.import"), Icon::Paste, p)
                     .bg(p.soft)
                     .on_click(cx.listener(|app, _, _, cx| {
                         app.import_open = true;
@@ -347,9 +360,9 @@ impl JetMan {
                 p.hit(
                     "record-toggle",
                     if recording {
-                        "Pause capture"
+                        i18n::t("header.recording")
                     } else {
-                        "Resume capture"
+                        i18n::t("header.paused")
                     },
                 )
                 .h(px(28.))
@@ -364,7 +377,11 @@ impl JetMan {
                 .child(dot(if recording { p.red } else { p.muted }, 7.))
                 .child(
                     text(
-                        if recording { "Recording" } else { "Paused" },
+                        if recording {
+                            i18n::t("header.recording")
+                        } else {
+                            i18n::t("header.paused")
+                        },
                         12.,
                         if recording { p.red } else { p.dim },
                     )
@@ -373,17 +390,12 @@ impl JetMan {
                 .on_click(cx.listener(|app, _, _, cx| app.toggle_recording(cx))),
             )
             .child(
-                tool(
-                    "copy-env",
-                    "Copy Targeted Capture Shell Env",
-                    Icon::Terminal,
-                    p,
-                )
-                .bg(p.soft)
-                .on_click(cx.listener(|app, _, _, cx| app.copy_targeted_shell_env(cx))),
+                tool("copy-env", i18n::t("header.copy_env"), Icon::Terminal, p)
+                    .bg(p.soft)
+                    .on_click(cx.listener(|app, _, _, cx| app.copy_targeted_shell_env(cx))),
             )
             .child(
-                tool("clear-all", "Clear Traffic (⌘K)", Icon::Trash, p)
+                tool("clear-all", i18n::t("header.clear"), Icon::Trash, p)
                     .bg(p.soft)
                     .on_click(cx.listener(|app, _, _, cx| {
                         app.store.clear();
@@ -406,9 +418,12 @@ impl JetMan {
             .unwrap_or_else(|| "Direct".into());
 
         row()
+            .w_full()
+            .min_w_0()
+            .overflow_hidden()
             .h(px(30.))
-            .px(px(12.))
-            .gap(px(14.))
+            .px(px(10.))
+            .gap(px(8.))
             .border_t_1()
             .border_color(p.line)
             .bg(p.sidebar)
@@ -456,7 +471,11 @@ impl JetMan {
                         if ssl_on { p.green } else { p.muted },
                     ))
                     .child(text(
-                        if ssl_on { "TLS Decrypt" } else { "TLS Tunnel" },
+                        if ssl_on {
+                            i18n::t("status.tls_decrypt")
+                        } else {
+                            i18n::t("status.tls_tunnel")
+                        },
                         11.5,
                         if ssl_on { p.ink } else { p.muted },
                     ))
@@ -480,9 +499,9 @@ impl JetMan {
                     ))
                     .child(text(
                         if self.sys_proxy_active {
-                            "Sys Proxy: ON"
+                            i18n::t("status.sys_proxy_on")
                         } else {
-                            "Sys Proxy: OFF"
+                            i18n::t("status.sys_proxy_off")
                         },
                         11.5,
                         if self.sys_proxy_active {
@@ -533,7 +552,10 @@ impl JetMan {
                     },
                 ))
                 .child(text(
-                    format!("Net: {}", self.prefs.network_profile.short_label()),
+                    i18n::tf(
+                        "status.net",
+                        &[("profile", self.prefs.network_profile.short_label())],
+                    ),
                     11.5,
                     if self.prefs.network_profile != NetworkProfile::Off {
                         p.amber
@@ -545,21 +567,51 @@ impl JetMan {
             )
             .child(
                 row()
-                    .gap(px(5.))
+                    .gap(px(4.))
+                    .min_w_0()
+                    .flex_1()
+                    .overflow_hidden()
                     .child(icon(Icon::Network, 13., p.blue))
-                    .child(text(format!("Upstream: {upstream}"), 11.5, p.muted)),
+                    .child(
+                        text(
+                            i18n::tf(
+                                "status.upstream",
+                                &[(
+                                    "upstream",
+                                    if upstream == "Direct" {
+                                        i18n::t("status.direct")
+                                    } else {
+                                        &upstream
+                                    },
+                                )],
+                            ),
+                            11.5,
+                            p.muted,
+                        )
+                        .min_w_0()
+                        .truncate(),
+                    ),
             )
-            .child(spacer())
             .child(
                 row()
-                    .gap(px(12.))
+                    .gap(px(10.))
+                    .flex_shrink_0()
                     .child(mono(
-                        format!("{active_rules} rules active"),
+                        i18n::tf(
+                            "status.rules_active",
+                            &[("count", &active_rules.to_string())],
+                        ),
                         11.5,
                         if active_rules > 0 { p.amber } else { p.muted },
                     ))
                     .child(mono(
-                        format!("{} / {} reqs", self.filtered_ids.len(), self.store.len()),
+                        i18n::tf(
+                            "status.reqs_count",
+                            &[
+                                ("shown", &self.filtered_ids.len().to_string()),
+                                ("total", &self.store.len().to_string()),
+                            ],
+                        ),
                         11.5,
                         p.muted,
                     )),

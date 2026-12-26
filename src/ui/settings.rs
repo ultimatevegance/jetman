@@ -29,11 +29,11 @@ impl SettingsSection {
 
     pub fn title(self) -> &'static str {
         match self {
-            Self::Proxy => "Proxy",
-            Self::Certificates => "Certificates",
-            Self::AgentMcp => "AI & MCP",
-            Self::Appearance => "Appearance",
-            Self::General => "General",
+            Self::Proxy => i18n::t("settings.tab.proxy"),
+            Self::Certificates => i18n::t("settings.tab.certs"),
+            Self::AgentMcp => i18n::t("settings.tab.mcp"),
+            Self::Appearance => i18n::t("settings.tab.appearance"),
+            Self::General => i18n::t("settings.tab.general"),
         }
     }
 }
@@ -329,76 +329,84 @@ impl JetMan {
             );
         }
 
-        let upstream_card = card(p)
-            .p(px(16.))
-            .gap(px(12.))
-            .flex_shrink_0()
-            .child(
-                row()
-                    .gap(px(10.))
-                    .child(icon_plate(Icon::Network, p.blue, p))
-                    .child(
-                        col()
-                            .flex_1()
-                            .gap(px(2.))
-                            .child(text("Upstream proxy chaining", 14., p.ink).font_weight(FontWeight::MEDIUM))
-                            .child(text(
-                                "Chain outbound traffic through HTTP/HTTPS or SOCKS5/SOCKS5h proxies (supports user:pass@host:port auth).",
-                                12.,
-                                p.muted,
-                            )),
-                    )
-                    .child(
-                        action("rescan-upstream", "Rescan", Some(Icon::Refresh), false, p)
+        let upstream_card =
+            card(p)
+                .p(px(16.))
+                .gap(px(12.))
+                .flex_shrink_0()
+                .child(
+                    row()
+                        .w_full()
+                        .min_w_0()
+                        .gap(px(10.))
+                        .child(icon_plate(Icon::Network, p.blue, p))
+                        .child(
+                            col()
+                                .flex_1()
+                                .min_w_0()
+                                .gap(px(2.))
+                                .child(
+                                    text(i18n::t("settings.proxy.upstream"), 14., p.ink)
+                                        .font_weight(FontWeight::MEDIUM),
+                                )
+                                .child(text(i18n::t("settings.proxy.upstream_hint"), 12., p.muted)),
+                        )
+                        .child(
+                            action(
+                                "rescan-upstream",
+                                i18n::t("settings.proxy.rescan"),
+                                Some(Icon::Refresh),
+                                false,
+                                p,
+                            )
                             .h(px(28.))
                             .on_click(cx.listener(|app, _, _, cx| {
                                 app.detected_proxies = detect_local_proxies(app.prefs.proxy_port);
                                 app.notify_toast(
-                                    format!("Detected {} local proxy ports", app.detected_proxies.len()),
+                                    format!(
+                                        "Detected {} local proxy ports",
+                                        app.detected_proxies.len()
+                                    ),
                                     NoticeKind::Info,
                                     cx,
                                 );
                             })),
-                    ),
-            )
-            .when(!self.detected_proxies.is_empty(), |s| s.child(detected_row))
-            .child(
-                row()
-                    .gap(px(8.))
-                    .child(
-                        row()
-                            .flex_1()
-                            .h(px(34.))
-                            .px(px(10.))
-                            .rounded(px(p.radius.field))
-                            .bg(p.soft)
-                            .border_1()
-                            .border_color(p.edge)
-                            .child(
-                                div().flex_1().min_w_0().child(
-                                    Input::new(&self.upstream_input)
-                                        .aria_label("Upstream proxy URL")
-                                        .appearance(false)
-                                        .text_size(px(13.)),
+                        ),
+                )
+                .when(!self.detected_proxies.is_empty(), |s| s.child(detected_row))
+                .child(
+                    row()
+                        .gap(px(8.))
+                        .child(
+                            row()
+                                .flex_1()
+                                .h(px(34.))
+                                .px(px(10.))
+                                .rounded(px(p.radius.field))
+                                .bg(p.soft)
+                                .border_1()
+                                .border_color(p.edge)
+                                .child(
+                                    div().flex_1().min_w_0().child(
+                                        Input::new(&self.upstream_input)
+                                            .aria_label("Upstream proxy URL")
+                                            .appearance(false)
+                                            .text_size(px(13.)),
+                                    ),
                                 ),
-                            ),
-                    )
-                    .child(
-                        action("apply-upstream", "Apply", None, true, p).on_click(cx.listener(
-                            |app, _, w, cx| {
+                        )
+                        .child(action("apply-upstream", "Apply", None, true, p).on_click(
+                            cx.listener(|app, _, w, cx| {
                                 let v = app.upstream_input.read(cx).value().to_string();
                                 app.set_upstream_proxy(v, w, cx);
-                            },
-                        )),
-                    )
-                    .child(
-                        action("clear-upstream", "Direct", None, false, p).on_click(cx.listener(
-                            |app, _, w, cx| {
+                            }),
+                        ))
+                        .child(action("clear-upstream", "Direct", None, false, p).on_click(
+                            cx.listener(|app, _, w, cx| {
                                 app.set_upstream_proxy(String::new(), w, cx);
-                            },
+                            }),
                         )),
-                    ),
-            );
+                );
 
         // Targeted Capture card
         let shell_btn = |kind: ShellKind, label: &'static str| {
@@ -422,22 +430,30 @@ impl JetMan {
             .flex_shrink_0()
             .child(
                 row()
+                    .w_full()
+                    .min_w_0()
                     .gap(px(10.))
+                    .flex_wrap()
                     .child(icon_plate(Icon::Terminal, p.green, p))
                     .child(
                         col()
                             .flex_1()
+                            .min_w_0()
                             .gap(px(2.))
-                            .child(text("Targeted capture shell env", 14., p.ink).font_weight(FontWeight::MEDIUM))
-                            .child(text(
-                                "Zero global noise: route a single terminal session and trust JetMan Root CA only in that shell.",
-                                12.,
-                                p.muted,
-                            )),
+                            .child(
+                                text(i18n::t("settings.proxy.targeted"), 14., p.ink)
+                                    .font_weight(FontWeight::MEDIUM),
+                            )
+                            .child(text(i18n::t("settings.proxy.targeted_hint"), 12., p.muted)),
                     )
-                    .child(shell_btn(ShellKind::Posix, "zsh / bash"))
-                    .child(shell_btn(ShellKind::Fish, "fish"))
-                    .child(shell_btn(ShellKind::PowerShell, "PowerShell")),
+                    .child(
+                        row()
+                            .gap(px(4.))
+                            .flex_shrink_0()
+                            .child(shell_btn(ShellKind::Posix, "zsh / bash"))
+                            .child(shell_btn(ShellKind::Fish, "fish"))
+                            .child(shell_btn(ShellKind::PowerShell, "PowerShell")),
+                    ),
             )
             .child(
                 div()
@@ -448,8 +464,14 @@ impl JetMan {
             )
             .child(
                 row().child(
-                    action("settings-copy-env", "Copy Shell Env", Some(Icon::Copy), true, p)
-                        .on_click(cx.listener(|app, _, _, cx| app.copy_targeted_shell_env(cx))),
+                    action(
+                        "settings-copy-env",
+                        "Copy Shell Env",
+                        Some(Icon::Copy),
+                        true,
+                        p,
+                    )
+                    .on_click(cx.listener(|app, _, _, cx| app.copy_targeted_shell_env(cx))),
                 ),
             );
 
@@ -497,7 +519,7 @@ impl JetMan {
                 active_throttle.drop_rate_pct
             )
         } else {
-            "No bandwidth cap or artificial latency — traffic runs at full native speed.".into()
+            i18n::t("settings.proxy.conditioning_off").into()
         };
 
         let conditioning_card = card(p)
@@ -522,7 +544,7 @@ impl JetMan {
                             .min_w_0()
                             .gap(px(2.))
                             .child(
-                                text("Network conditioning (Throttling)", 14., p.ink)
+                                text(i18n::t("settings.proxy.conditioning"), 14., p.ink)
                                     .font_weight(FontWeight::MEDIUM),
                             )
                             .child(text(throttle_summary, 12., p.muted)),
@@ -544,7 +566,7 @@ impl JetMan {
         let guide = trust_guide(&self.ca_cert_path);
         let install_cmd = guide.install_command.clone();
         let fp = self.ca_fingerprint.clone();
-        let cert_path_str = self.ca_cert_path.display().to_string();
+        let cert_path_str = display_home_path(&self.ca_cert_path);
 
         let grouped = card(p)
             .p(px(4.))
@@ -553,8 +575,8 @@ impl JetMan {
                 "set-redact-export",
                 Icon::EyeOff,
                 p.ink,
-                "Redact secrets on export",
-                "Mask Authorization, Cookie, Set-Cookie, and API key headers in cURL, HAR, and MCP.",
+                i18n::t("settings.certs.redact"),
+                i18n::t("settings.certs.redact_hint"),
                 self.prefs.redact_exports,
                 p,
                 |app, _, _, cx| {
@@ -568,9 +590,9 @@ impl JetMan {
             .child(self.setting_detail_row(
                 "set-open-mobile",
                 Icon::Wifi,
-                "Mobile & Simulator certificate onboarding",
-                "Scan QR code to install iOS .mobileconfig or Android .crt over Wi-Fi.",
-                "Mobile & CA",
+                i18n::t("settings.certs.mobile"),
+                i18n::t("settings.certs.mobile_hint"),
+                i18n::t("nav.mobile"),
                 p,
                 |app, _, _, cx| {
                     app.page = Page::Mobile;
@@ -582,8 +604,8 @@ impl JetMan {
             .child(self.setting_detail_row(
                 "set-copy-fp",
                 Icon::Key,
-                "Root CA SHA-256 fingerprint",
-                "Click to copy the local certificate thumbprint for verification.",
+                i18n::t("settings.certs.fingerprint"),
+                i18n::t("settings.certs.fingerprint_hint"),
                 fp.clone(),
                 p,
                 move |app, _, _, cx| {
@@ -596,8 +618,8 @@ impl JetMan {
             .child(self.setting_detail_row(
                 "set-reveal-ca",
                 Icon::File,
-                "Root CA file location",
-                "Reveal JetMan-Root-CA.pem in Finder / File Explorer.",
+                i18n::t("settings.certs.location"),
+                i18n::t("settings.certs.location_hint"),
                 cert_path_str,
                 p,
                 |app, _, _, cx| cx.reveal_path(&app.ca_cert_path),
@@ -634,7 +656,7 @@ impl JetMan {
                 row().child(
                     action(
                         "copy-ca-cmd",
-                        "Copy Trust Command",
+                        i18n::t("settings.certs.copy_trust"),
                         Some(Icon::Copy),
                         true,
                         p,
@@ -690,17 +712,15 @@ impl JetMan {
                             .min_w_0()
                             .gap(px(2.))
                             .child(
-                                text("SSL Proxying Bypass List (Cert-Pinned Domains)", 14., p.ink)
+                                text(i18n::t("settings.certs.bypass_title"), 14., p.ink)
                                     .font_weight(FontWeight::MEDIUM),
                             )
-                            .child(text(
-                                "Domains listed here bypass MITM decryption (raw TCP tunnel) so certificate-pinned apps like Apple iCloud or banking SDKs never break.",
-                                12.,
-                                p.muted,
-                            )),
+                            .child(text(i18n::t("settings.certs.bypass_hint"), 12., p.muted)),
                     ),
             )
-            .when(!self.prefs.ssl_bypass_hosts.is_empty(), |s| s.child(bypass_pills))
+            .when(!self.prefs.ssl_bypass_hosts.is_empty(), |s| {
+                s.child(bypass_pills)
+            })
             .child(
                 row()
                     .gap(px(8.))
@@ -723,14 +743,19 @@ impl JetMan {
                             ),
                     )
                     .child(
-                        action("add-ssl-bypass", "Add Bypass", Some(Icon::Plus), true, p).on_click(
-                            cx.listener(|app, _, w, cx| {
-                                let v = app.ssl_bypass_input.read(cx).value().to_string();
-                                app.add_ssl_bypass_host(v, cx);
-                                app.ssl_bypass_input
-                                    .update(cx, |s, cx| s.set_value("", w, cx));
-                            }),
-                        ),
+                        action(
+                            "add-ssl-bypass",
+                            i18n::t("settings.certs.add_bypass"),
+                            Some(Icon::Plus),
+                            true,
+                            p,
+                        )
+                        .on_click(cx.listener(|app, _, w, cx| {
+                            let v = app.ssl_bypass_input.read(cx).value().to_string();
+                            app.add_ssl_bypass_host(v, cx);
+                            app.ssl_bypass_input
+                                .update(cx, |s, cx| s.set_value("", w, cx));
+                        })),
                     ),
             );
 
@@ -756,9 +781,13 @@ impl JetMan {
             .child(self.setting_toggle_row(
                 "set-mcp-on",
                 Icon::Bolt,
-                if self.mcp_status.running { p.purple } else { p.ink },
-                "Enable local MCP Server",
-                "Loopback-only (127.0.0.1). Exposes redacted traffic inspection & regression diff to AI coding agents.",
+                if self.mcp_status.running {
+                    p.purple
+                } else {
+                    p.ink
+                },
+                i18n::t("settings.mcp.enable"),
+                i18n::t("settings.mcp.enable_hint"),
                 self.mcp_status.running,
                 p,
                 |app, _, _, cx| app.toggle_mcp_server(cx),
@@ -874,9 +903,14 @@ impl JetMan {
                             .min_w_0()
                             .gap(px(2.))
                             .child(
-                                text("Vibrant palette", 14., p.ink).font_weight(FontWeight::MEDIUM),
+                                text(i18n::t("settings.appearance.vibrant"), 14., p.ink)
+                                    .font_weight(FontWeight::MEDIUM),
                             )
-                            .child(text("More saturated, less contrast", 12., p.muted)),
+                            .child(text(
+                                i18n::t("settings.appearance.vibrant_hint"),
+                                12.,
+                                p.muted,
+                            )),
                     )
                     .child(switch(self.prefs.vibrant_palette, p))
                     .on_click(cx.listener(|app, _, w, cx| {
@@ -890,18 +924,18 @@ impl JetMan {
         // Right card: Appearance segmented track + Accent hex + Window Transparency Slider + Blur switch
         let modes = motion::track(p, "appearance-mode", Some(self.prefs.appearance as usize))
             .children(Appearance::ALL.into_iter().enumerate().map(|(i, mode)| {
-                segment(
-                    ("app-mode", i),
-                    mode.label(),
-                    self.prefs.appearance == mode,
-                    p,
-                )
-                .flex_1()
-                .min_w_0()
-                .px(px(4.))
-                .on_click(cx.listener(move |app, _, w, cx| {
-                    app.apply_appearance(mode, w, cx);
-                }))
+                let lbl = match mode {
+                    Appearance::System => i18n::t("settings.appearance.system"),
+                    Appearance::Light => i18n::t("settings.appearance.light"),
+                    Appearance::Dark => i18n::t("settings.appearance.dark"),
+                };
+                segment(("app-mode", i), lbl, self.prefs.appearance == mode, p)
+                    .flex_1()
+                    .min_w_0()
+                    .px(px(4.))
+                    .on_click(cx.listener(move |app, _, w, cx| {
+                        app.apply_appearance(mode, w, cx);
+                    }))
             }));
 
         let appearance_icon = match self.prefs.appearance {
@@ -922,7 +956,10 @@ impl JetMan {
                         row()
                             .gap(px(8.))
                             .child(icon(appearance_icon, 17., p.dim))
-                            .child(text("Appearance", 14., p.ink).font_weight(FontWeight::MEDIUM)),
+                            .child(
+                                text(i18n::t("settings.appearance.title"), 14., p.ink)
+                                    .font_weight(FontWeight::MEDIUM),
+                            ),
                     )
                     .child(modes),
             )
@@ -931,7 +968,10 @@ impl JetMan {
                     .h(px(34.))
                     .px(px(4.))
                     .gap(px(8.))
-                    .child(text("Theme accent", 14., p.ink).font_weight(FontWeight::MEDIUM))
+                    .child(
+                        text(i18n::t("settings.appearance.accent"), 14., p.ink)
+                            .font_weight(FontWeight::MEDIUM),
+                    )
                     .child(spacer())
                     .child(dot(p.primary, 14.))
                     .child(mono(
@@ -948,29 +988,37 @@ impl JetMan {
                         row()
                             .gap(px(6.))
                             .child(
-                                text("Window transparency", 14., p.ink)
+                                text(i18n::t("settings.appearance.transparency"), 14., p.ink)
                                     .font_weight(FontWeight::MEDIUM),
                             )
                             .child(spacer())
                             .child(mono(format!("{}%", self.prefs.glass), 12.5, p.dim))
-                            .child(tool("reset-glass", "Reset", Icon::Refresh, p).on_click(
-                                cx.listener(|app, _, w, cx| {
-                                    let def = Preferences::default().glass;
-                                    app.prefs.glass = def;
-                                    app.save_prefs();
-                                    app.glass_slider.update(cx, |s, cx| {
-                                        s.set_value(f32::from(def), w, cx);
-                                    });
-                                    w.set_background_appearance(theme::background(&app.prefs));
-                                    theme::apply(Palette::new(&app.prefs, w.appearance()), cx);
-                                    cx.notify();
-                                }),
-                            )),
+                            .child(
+                                tool(
+                                    "reset-glass",
+                                    i18n::t("settings.appearance.reset_btn"),
+                                    Icon::Refresh,
+                                    p,
+                                )
+                                .on_click(cx.listener(
+                                    |app, _, w, cx| {
+                                        let def = Preferences::default().glass;
+                                        app.prefs.glass = def;
+                                        app.save_prefs();
+                                        app.glass_slider.update(cx, |s, cx| {
+                                            s.set_value(f32::from(def), w, cx);
+                                        });
+                                        w.set_background_appearance(theme::background(&app.prefs));
+                                        theme::apply(Palette::new(&app.prefs, w.appearance()), cx);
+                                        cx.notify();
+                                    },
+                                )),
+                            ),
                     )
                     .child(
                         div().mx(px(4.)).child(
                             Slider::new(&self.glass_slider)
-                                .accessibility_label("Window transparency")
+                                .accessibility_label(i18n::t("settings.appearance.transparency"))
                                 .bg(p.primary)
                                 .text_color(p.on_primary),
                         ),
@@ -978,7 +1026,7 @@ impl JetMan {
             )
             .child(divider(p))
             .child(
-                p.hit("window-blur", "Background blur")
+                p.hit("window-blur", i18n::t("settings.appearance.blur"))
                     .role(Role::Switch)
                     .aria_toggled(self.prefs.window_blur.into())
                     .gap(px(8.))
@@ -988,13 +1036,10 @@ impl JetMan {
                             .min_w_0()
                             .gap(px(2.))
                             .child(
-                                text("Background blur", 14., p.ink).font_weight(FontWeight::MEDIUM),
+                                text(i18n::t("settings.appearance.blur"), 14., p.ink)
+                                    .font_weight(FontWeight::MEDIUM),
                             )
-                            .child(text(
-                                "Use native blur when the window is translucent.",
-                                12.,
-                                p.muted,
-                            )),
+                            .child(text(i18n::t("settings.appearance.blur_hint"), 12., p.muted)),
                     )
                     .child(switch(self.prefs.window_blur, p))
                     .on_click(cx.listener(|app, _, w, cx| {
@@ -1019,8 +1064,8 @@ impl JetMan {
                 "set-split-right",
                 Icon::Collapse,
                 p.ink,
-                "Side-by-side inspector layout",
-                "Place the Inspector on the right of the Traffic table instead of the bottom.",
+                i18n::t("settings.appearance.split_right"),
+                i18n::t("settings.appearance.split_right_hint"),
                 self.split_layout == SplitLayout::Right,
                 p,
                 |app, _, _, cx| {
@@ -1038,8 +1083,8 @@ impl JetMan {
                 "set-sidebar-collapsed",
                 Icon::List,
                 p.ink,
-                "Collapse sidebar",
-                "Keep navigation compact to maximize horizontal table width.",
+                i18n::t("settings.appearance.collapse_sidebar"),
+                i18n::t("settings.appearance.collapse_sidebar_hint"),
                 self.prefs.collapsed,
                 p,
                 |app, _, _, cx| {
@@ -1053,9 +1098,9 @@ impl JetMan {
             .child(self.setting_detail_row(
                 "set-reset-layout",
                 Icon::Refresh,
-                "Reset workbench panel & column sizes",
-                "Restore default Domain/App tree width, Inspector size, and column widths.",
-                "Reset",
+                i18n::t("settings.appearance.reset_layout"),
+                i18n::t("settings.appearance.reset_layout_hint"),
+                i18n::t("settings.appearance.reset_btn"),
                 p,
                 |app, _, _, cx| {
                     app.tree_width = 220.;
@@ -1077,9 +1122,82 @@ impl JetMan {
     }
 
     fn settings_general_section(&self, p: Palette, cx: &Context<Self>) -> Div {
-        let root_str = self.root.display().to_string();
+        let root_str = display_home_path(&self.root);
         let rules_path = rules_file_path(&self.root);
-        let rules_str = rules_path.display().to_string();
+        let rules_str = display_home_path(&rules_path);
+
+        let mut lang_pills = row().gap(px(6.)).flex_wrap();
+        let sys_selected = self.prefs.language.eq_ignore_ascii_case("system");
+        lang_pills = lang_pills.child(
+            p.hit("lang-system", i18n::t("settings.general.language_system"))
+                .h(px(28.))
+                .px(px(11.))
+                .rounded(px(p.radius.pill))
+                .border_1()
+                .border_color(if sys_selected { p.primary } else { p.edge })
+                .when(sys_selected, |s| s.bg(p.tint))
+                .when(!sys_selected, |s| {
+                    s.bg(p.soft).hover(move |s| s.bg(p.hover))
+                })
+                .child(text(
+                    i18n::t("settings.general.language_system"),
+                    12.,
+                    if sys_selected { p.blue } else { p.ink },
+                ))
+                .on_click(cx.listener(|app, _, _, cx| {
+                    app.apply_language("system".into(), cx);
+                })),
+        );
+        for lang in i18n::languages() {
+            let tag = lang.tag;
+            let selected = !sys_selected && i18n::active_tag() == tag;
+            lang_pills = lang_pills.child(
+                p.hit(SharedString::from(format!("lang-{tag}")), lang.native_name)
+                    .h(px(28.))
+                    .px(px(11.))
+                    .rounded(px(p.radius.pill))
+                    .border_1()
+                    .border_color(if selected { p.primary } else { p.edge })
+                    .when(selected, |s| s.bg(p.tint))
+                    .when(!selected, |s| s.bg(p.soft).hover(move |s| s.bg(p.hover)))
+                    .child(text(
+                        lang.native_name,
+                        12.,
+                        if selected { p.blue } else { p.ink },
+                    ))
+                    .on_click(cx.listener(move |app, _, _, cx| {
+                        app.apply_language(tag.to_string(), cx);
+                    })),
+            );
+        }
+
+        let language_card = card(p)
+            .p(px(16.))
+            .gap(px(10.))
+            .flex_shrink_0()
+            .child(
+                row()
+                    .w_full()
+                    .min_w_0()
+                    .gap(px(10.))
+                    .child(icon_plate(Icon::Globe, p.blue, p))
+                    .child(
+                        col()
+                            .flex_1()
+                            .min_w_0()
+                            .gap(px(2.))
+                            .child(
+                                text(i18n::t("settings.general.language"), 14., p.ink)
+                                    .font_weight(FontWeight::MEDIUM),
+                            )
+                            .child(text(
+                                i18n::t("settings.general.language_hint"),
+                                12.,
+                                p.muted,
+                            )),
+                    ),
+            )
+            .child(lang_pills);
 
         let grouped = card(p)
             .p(px(4.))
@@ -1087,13 +1205,16 @@ impl JetMan {
             .child(self.setting_detail_row(
                 "gen-about",
                 Icon::Info,
-                "About JetMan",
-                "Native Rust + GPUI HTTP Debugger & Inspector (HeroUI Workbench).",
+                i18n::t("settings.general.about"),
+                i18n::t("app.tagline"),
                 format!("v{}", env!("CARGO_PKG_VERSION")),
                 p,
                 |app, _, _, cx| {
                     app.notify_toast(
-                        format!("JetMan v{} · Rust + GPUI + HeroUI", env!("CARGO_PKG_VERSION")),
+                        format!(
+                            "JetMan v{} · Rust + GPUI + HeroUI",
+                            env!("CARGO_PKG_VERSION")
+                        ),
                         NoticeKind::Info,
                         cx,
                     );
@@ -1104,9 +1225,13 @@ impl JetMan {
             .child(self.setting_toggle_row(
                 "gen-restore-session",
                 Icon::Clock,
-                if self.prefs.restore_session { p.blue } else { p.ink },
-                "Persist session & bookmarks across restarts",
-                "Automatically saves recent captured traffic, pinned domains/apps, and baseline to session.jman.json.",
+                if self.prefs.restore_session {
+                    p.blue
+                } else {
+                    p.ink
+                },
+                i18n::t("settings.general.restore_session"),
+                i18n::t("settings.general.restore_session_hint"),
                 self.prefs.restore_session,
                 p,
                 |app, _, _, cx| {
@@ -1123,8 +1248,8 @@ impl JetMan {
             .child(self.setting_detail_row(
                 "gen-open-session",
                 Icon::File,
-                "Open session file (.jman / .har)",
-                "Load a saved JetMan session archive or standard HAR 1.2 recording from disk.",
+                i18n::t("settings.general.open_session"),
+                i18n::t("settings.general.open_session_hint"),
                 "⌘ O",
                 p,
                 |app, _, _, cx| app.open_session_file_dialog(cx),
@@ -1134,8 +1259,8 @@ impl JetMan {
             .child(self.setting_detail_row(
                 "gen-save-session",
                 Icon::Export,
-                "Save session archive (.jman)",
-                "Export all captured exchanges, pins, mutation traces, and baseline to a .jman file.",
+                i18n::t("settings.general.save_session"),
+                i18n::t("settings.general.save_session_hint"),
                 "⌘ S",
                 p,
                 |app, _, _, cx| app.save_session_file_dialog(false, cx),
@@ -1145,8 +1270,8 @@ impl JetMan {
             .child(self.setting_detail_row(
                 "gen-export-har",
                 Icon::Export,
-                "Export session as HAR 1.2 (.har)",
-                "Save standard HAR 1.2 file for Chrome DevTools, Charles, or Proxyman interop.",
+                i18n::t("settings.general.export_har"),
+                i18n::t("settings.general.export_har_hint"),
                 "⌘ ⇧ E",
                 p,
                 |app, _, _, cx| app.save_session_file_dialog(true, cx),
@@ -1156,8 +1281,8 @@ impl JetMan {
             .child(self.setting_detail_row(
                 "gen-data-dir",
                 Icon::File,
-                "Show data folder",
-                "Preferences, local Root CA, and system proxy backups.",
+                i18n::t("settings.general.data_dir"),
+                i18n::t("settings.general.data_dir_hint"),
                 root_str,
                 p,
                 |app, _, _, cx| cx.reveal_path(&app.root),
@@ -1167,8 +1292,8 @@ impl JetMan {
             .child(self.setting_detail_row(
                 "gen-rules-file",
                 Icon::Rules,
-                "Show rules.jetman.toml",
-                "Declarative Rules-as-Code file synced with the Rules view.",
+                i18n::t("settings.general.rules_file"),
+                i18n::t("settings.general.rules_file_hint"),
                 rules_str,
                 p,
                 move |_, _, _, cx| cx.reveal_path(&rules_path),
@@ -1179,40 +1304,35 @@ impl JetMan {
             .p(px(16.))
             .gap(px(8.))
             .flex_shrink_0()
-            .child(strong("Keyboard Shortcuts", 13.5, p.ink))
-            .child(shortcut_row("⌘ F", "Focus Traffic filter query", p))
-            .child(shortcut_row(
-                "⌘ R",
-                "Repeat selected request immediately",
-                p,
-            ))
-            .child(shortcut_row(
-                "⌘ ⇧ L",
-                "Open Repeat Advanced (concurrent load replay)",
-                p,
-            ))
-            .child(shortcut_row("⌘ ⇧ R", "Toggle Recording pause / resume", p))
+            .child(strong(i18n::t("settings.general.shortcuts"), 13.5, p.ink))
+            .child(shortcut_row("⌘ F", i18n::t("header.search_placeholder"), p))
+            .child(shortcut_row("⌘ R", i18n::t("nav.traffic"), p))
+            .child(shortcut_row("⌘ ⇧ L", i18n::t("modal.repeat.title"), p))
+            .child(shortcut_row("⌘ ⇧ R", i18n::t("header.recording"), p))
             .child(shortcut_row(
                 "⌘ O",
-                "Open .jman or .har session file from disk",
+                i18n::t("settings.general.open_session"),
                 p,
             ))
             .child(shortcut_row(
                 "⌘ S",
-                "Save session archive (.jman) to disk",
+                i18n::t("settings.general.save_session"),
                 p,
             ))
-            .child(shortcut_row("⌘ ⇧ E", "Export session as HAR 1.2 (.har)", p))
-            .child(shortcut_row("⌘ E", "Open selected exchange in Compose", p))
-            .child(shortcut_row("⌘ I", "Paste HAR 1.2 or cURL command", p))
-            .child(shortcut_row("⌘ K", "Clear Traffic session", p))
-            .child(shortcut_row("⌘ B", "Toggle navigation sidebar", p))
-            .child(shortcut_row("⌘ 1 – 6", "Switch workspace pages", p));
+            .child(shortcut_row(
+                "⌘ ⇧ E",
+                i18n::t("settings.general.export_har"),
+                p,
+            ))
+            .child(shortcut_row("⌘ E", i18n::t("inspector.compose"), p))
+            .child(shortcut_row("⌘ I", i18n::t("header.import"), p))
+            .child(shortcut_row("⌘ K", i18n::t("header.clear"), p));
 
         col()
             .w_full()
             .gap(px(12.))
             .flex_shrink_0()
+            .child(language_card)
             .child(grouped)
             .child(shortcuts)
     }

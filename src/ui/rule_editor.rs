@@ -466,15 +466,19 @@ impl JetMan {
                                 .border_color(p.line)
                                 .bg(p.soft)
                                 .child(strong(
-                                    if is_edit { "Edit Rule" } else { "New Rule" },
+                                    if is_edit {
+                                        i18n::t("modal.rule.edit_title")
+                                    } else {
+                                        i18n::t("modal.rule.new_title")
+                                    },
                                     14.,
                                     p.ink,
                                 ))
                                 .child(spacer())
                                 .child(
-                                    p.hit("re-enabled", "Enable rule")
+                                    p.hit("re-enabled", i18n::t("modal.rule.enabled"))
                                         .gap(px(8.))
-                                        .child(text("Enabled", 12., p.dim))
+                                        .child(text(i18n::t("modal.rule.enabled"), 12., p.dim))
                                         .child(switch(ed.enabled, p))
                                         .on_click(cx.listener(|app, _, _, cx| {
                                             if let Some(ref mut e) = app.rule_editor {
@@ -494,24 +498,32 @@ impl JetMan {
                             col()
                                 .p(px(16.))
                                 .gap(px(12.))
-                                .child(field("Rule Name", &ed.name))
+                                .child(field(i18n::t("modal.rule.name"), &ed.name))
                                 .child(
                                     col()
                                         .gap(px(5.))
-                                        .child(strong("Action Type", 11.5, p.muted))
+                                        .child(strong(
+                                            i18n::t("modal.rule.action_type"),
+                                            11.5,
+                                            p.muted,
+                                        ))
                                         .child(kind_pills),
                                 )
                                 .child(
                                     col()
                                         .gap(px(5.))
-                                        .child(strong("Match Method", 11.5, p.muted))
+                                        .child(strong(
+                                            i18n::t("modal.rule.match_method"),
+                                            11.5,
+                                            p.muted,
+                                        ))
                                         .child(method_pills),
                                 )
                                 .child(
                                     row()
                                         .gap(px(10.))
-                                        .child(field("Match Host", &ed.host))
-                                        .child(field("Match Path Contains", &ed.path)),
+                                        .child(field(i18n::t("modal.rule.match_host"), &ed.host))
+                                        .child(field(i18n::t("modal.rule.match_path"), &ed.path)),
                                 )
                                 .child(divider(p))
                                 .child(action_fields),
@@ -524,19 +536,36 @@ impl JetMan {
                                 .border_t_1()
                                 .border_color(p.line)
                                 .bg(p.soft)
-                                .child(text("Saved live to rules.jetman.toml", 11.5, p.muted))
+                                .child(text(i18n::t("modal.rule.saved_hint"), 11.5, p.muted))
                                 .child(spacer())
-                                .child(action("re-cancel", "Cancel", None, false, p).on_click(
-                                    cx.listener(|app, _, _, cx| {
-                                        app.rule_editor = None;
-                                        cx.notify();
-                                    }),
-                                ))
                                 .child(
-                                    action("re-save", "Save Rule", Some(Icon::Check), true, p)
-                                        .on_click(cx.listener(|app, _, _, cx| {
+                                    action(
+                                        "re-cancel",
+                                        i18n::t("modal.rule.cancel"),
+                                        None,
+                                        false,
+                                        p,
+                                    )
+                                    .on_click(cx.listener(
+                                        |app, _, _, cx| {
+                                            app.rule_editor = None;
+                                            cx.notify();
+                                        },
+                                    )),
+                                )
+                                .child(
+                                    action(
+                                        "re-save",
+                                        i18n::t("modal.rule.save"),
+                                        Some(Icon::Check),
+                                        true,
+                                        p,
+                                    )
+                                    .on_click(cx.listener(
+                                        |app, _, _, cx| {
                                             app.save_rule_editor(cx);
-                                        })),
+                                        },
+                                    )),
                                 ),
                         ),
                 ),
