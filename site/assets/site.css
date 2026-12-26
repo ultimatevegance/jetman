@@ -15,6 +15,7 @@
   --button: #2559dd; --cast: #2144861a;
   --art: url("prism-light.webp");
   --bench: url("bench-light.webp");
+  --ray: #4396f9;
   --ease: cubic-bezier(.22, 1, .36, 1);
   --gutter: clamp(24px, 6vw, 96px);
   --bar: 76px;
@@ -40,6 +41,7 @@
   --button: #3064e1; --cast: #02051066;
   --art: url("prism-dark.webp");
   --bench: url("bench-dark.webp");
+  --ray: #cef7ff;
 }
 @media (prefers-color-scheme: dark) {
   :root[data-theme=system] {
@@ -51,6 +53,7 @@
     --button: #3064e1; --cast: #02051066;
     --art: url("prism-dark.webp");
     --bench: url("bench-dark.webp");
+    --ray: #cef7ff;
   }
 }
 * { box-sizing: border-box }
@@ -211,16 +214,24 @@ h1 {
   width: 91%;
   aspect-ratio: 1560 / 900;
   transform: translate(-50%, -50%);
-  background: var(--bench) center / 100% 100% no-repeat;
-  mask-image: linear-gradient(90deg, transparent 12%, #000 24%), linear-gradient(transparent 4%, #000 12% 86%, transparent 95%);
-  mask-composite: intersect;
+  --fade: linear-gradient(90deg, transparent 12%, #000 24%), linear-gradient(transparent 4%, #000 12% 86%, transparent 95%);
   pointer-events: none;
 }
-.float, .prism { position: absolute; inset: 0 }
+/* Fade the two image plates, leaving the incoming light free to cross the hero. */
+.optics::before, .prism::before, .float, .prism { position: absolute; inset: 0 }
+.optics::before, .prism::before {
+  content: "";
+  background: var(--bench) center / 100% 100% no-repeat;
+  mask-image: var(--fade);
+  mask-composite: intersect;
+}
+.prism::before { background-image: var(--art) }
 .prism {
-  background: var(--art) center / 100% 100% no-repeat;
+  --entry-x: 42.82%;
+  --entry-y: 50.89%;
   transition: transform .65s var(--ease);
 }
+.flare, .inner { position: absolute; left: var(--entry-x); top: var(--entry-y) }
 .motion {
   position: absolute;
   bottom: 7%;
@@ -241,10 +252,16 @@ h1 {
   .intro .lede { animation-delay: .16s }
   .intro .actions { animation-delay: .24s }
   .optics { animation: develop .85s var(--ease) backwards }
-  .moving .optics { --cycle: 3.6s }
+  .moving {
+    --cycle: 3.6s;
+    --wash: radial-gradient(ellipse 33% 48%, #59baff30, transparent),
+      radial-gradient(closest-side, #2363f95e, transparent);
+  }
+  .moving .kicker { color: color-mix(in srgb, var(--accent), var(--ink) 12%) }
+  .moving .lede { color: color-mix(in srgb, var(--muted), var(--ink) 48%) }
   .moving .float { animation: hover-glass 7.2s ease-in-out infinite }
   .moving .prism {
-    transform: perspective(1400px) rotateX(var(--tilt-x, 0deg)) rotateY(var(--tilt-y, 0deg));
+    transform: perspective(max(1400px, 100vw)) rotateX(var(--tilt-x, 0deg)) rotateY(var(--tilt-y, 0deg));
   }
   .moving .dial {
     position: absolute;
@@ -324,14 +341,90 @@ h1 {
     background: linear-gradient(90deg, transparent, var(--hue) 53%, #f8ffff 85% 98%, transparent);
     box-shadow: 0 0 7px var(--hue), 0 0 18px var(--hue);
   }
-  .incident {
-    --phase: arrive; --hue: #c5ecff; --angle: -19.55deg;
-    left: 3.59%; top: 75.03%; width: 41.62%;
+  /* Keep the original glass face, replacing just the baked-in incident ray.
+     A wide wash behind the copy narrows along one straight axis to the glass. */
+  .moving .prism::before {
+    mask-image: conic-gradient(from 210deg at 43.42% 43%, #000, transparent 1deg 43deg, #000 60deg), var(--fade);
+  }
+  .moving .incident {
+    position: absolute;
+    top: var(--entry-y);
+    right: calc(100% - var(--entry-x));
+    /* Keep the source outside the viewport as the prism tilts away. */
+    width: calc(50vw + 22% + max(36px, 5vw - 28px));
+    height: 0;
+    transform-origin: right center;
+    transform: rotate(4deg);
+  }
+  .moving .incident::before, .moving .incident::after, .moving .pulse::before, .moving .glint::before {
+    content: "";
+    position: absolute;
+    top: 0;
+    right: 0;
+  }
+  .moving .incident::before {
+    width: 100%;
+    height: clamp(420px, 50vw, 760px);
+    transform: translateY(-50%);
+    background: conic-gradient(from 240deg at 100% 50%,
+      transparent, #405bff0a 7deg, #2078f421 19deg, #268cff3a 26.5deg,
+      #53baff3a 28deg, #8cd6ff6b 30deg, #3a91fc38 32deg, #236eff29 40deg, transparent 60deg);
+    mask-image: linear-gradient(90deg, transparent, #000 8%),
+      radial-gradient(ellipse 120% 50% at 85% 50%, #000 10%, #0008 55%, transparent);
+    mask-composite: intersect;
+    animation: flood var(--cycle) linear infinite;
+  }
+  .moving .incident::after {
+    top: -1px;
+    width: min(36%, 320px);
+    height: 2px;
+    background: linear-gradient(90deg, transparent, var(--ray) 84%, #faffff);
+    box-shadow: 0 0 3px #4dbaff, 0 0 8px #399cff, 0 0 18px #448aff;
+    mask-image: linear-gradient(90deg, transparent, #000 68%);
+  }
+  .moving .pulse {
+    position: absolute;
+    inset: 0;
+    animation: arrive var(--cycle) linear infinite;
+  }
+  .moving .pulse::before {
+    width: clamp(400px, 51vw, 740px);
+    height: clamp(390px, 40vw, 620px);
+    background: var(--wash);
+    animation: focus-light var(--cycle) linear infinite;
+  }
+  /* Only the diffuse light reaches the text, even on ultrawide displays. */
+  .moving .glint {
+    position: absolute;
+    inset: -45px 0;
+    mask-image: linear-gradient(to left, #000 min(12vw, 150px), transparent min(20vw, 240px));
+  }
+  .moving .glint::before {
+    width: 100%;
+    height: 100%;
+    right: -65px;
+    --center: calc(100% - 65px) 50%;
+    background:
+      radial-gradient(65px 45px at var(--center), #faffff 5%, #abfaff 10%, #5cbdff6b 34%, transparent),
+      radial-gradient(33px 1.5px at var(--center), #efffff, transparent),
+      radial-gradient(1.5px 32px at var(--center), #d7faffd9, transparent);
+    animation: arrive var(--cycle) linear infinite, radiance var(--cycle) linear infinite;
+  }
+  /* On stacked layouts the headline sits above the glass. Keep its backlight
+     on the same clock, even when the layout changes during playback. */
+  .moving .intro::before {
+    content: "";
+    position: absolute;
+    z-index: -1;
+    inset: -12% -14% 0;
+    visibility: hidden;
+    pointer-events: none;
+    background: var(--wash);
+    animation: backlight var(--cycle) linear infinite;
+    animation-play-state: var(--play-state, paused);
   }
   .moving .flare {
     --phase: refract;
-    top: 50.89%;
-    left: 42.82%;
     width: 23%;
     aspect-ratio: 1;
     background: radial-gradient(closest-side, #f8ffff 3%, #c4faffbd 15%, #39aaff45 48%, transparent);
@@ -339,7 +432,7 @@ h1 {
   .green { --hue: #16fbbc }
   .blue { --hue: #2dbcff }
   .violet { --hue: #b667ff }
-  .inner { --phase: cross; left: 42.82%; top: 50.89% }
+  .inner { --phase: cross }
   .inner.green { --angle: -12.1deg; width: 12.85% }
   .inner.blue { --angle: -1.31deg; width: 13.98% }
   .inner.violet { --angle: 8.3deg; width: 15.55% }
@@ -350,6 +443,16 @@ h1 {
   .exit.violet { --angle: -12.19deg; left: 58.21%; top: 54.78% }
   .moving .beam.blue::before { animation-delay: .11s }
   .moving .beam.violet::before { animation-delay: .22s }
+  .excited .beam::after {
+    content: "";
+    position: absolute;
+    inset: 0;
+    transform-origin: left;
+    background: linear-gradient(90deg, #f4ffff, var(--hue));
+    box-shadow: 0 0 10px var(--hue);
+    animation: accent-ray .78s linear both;
+  }
+  .excited .exit::after { animation-delay: .15s }
   .excited .burst {
     position: absolute;
     left: 50%;
@@ -373,38 +476,57 @@ h1 {
 @keyframes sweep { from { transform: rotate(-72deg) } to { transform: rotate(288deg) } }
 @keyframes caustic { 0%, 100% { transform: scaleX(.75); opacity: 1 } 50% { transform: scaleX(1.13); opacity: .2 } }
 @keyframes polish {
-  0%, 19% { opacity: 0; transform: translateX(-80%) }
-  31%, 49% { opacity: .78 }
-  67%, 100% { opacity: 0; transform: translateX(86%) }
+  0%, 29% { opacity: 0; transform: translateX(-80%) }
+  41%, 59% { opacity: .78 }
+  77%, 100% { opacity: 0; transform: translateX(86%) }
 }
 @keyframes illuminate {
-  0%, 20%, 61%, 100% { opacity: 0 }
-  32% { opacity: .8 }
+  0%, 30%, 71%, 100% { opacity: 0 }
+  42% { opacity: .8 }
 }
 @keyframes ripple {
   from { transform: translate(-50%, -50%) scale(.12); opacity: 1 }
   to { transform: translate(-50%, -50%) scale(1.25); opacity: 0 }
 }
-@keyframes arrive {
-  0% { opacity: 0; transform: translateX(-100%) }
-  11%, 23% { opacity: 1 }
-  26%, 100% { opacity: 0; transform: translateX(233.33%) }
+@keyframes accent-ray {
+  0% { opacity: 0; transform: scaleX(0) }
+  20% { opacity: .9; transform: scaleX(1) }
+  100% { opacity: 0; transform: scaleX(1) }
 }
+/* At 36% the glow meets the glass and the three internal beams start. */
+@keyframes arrive { from { transform: translateX(-100%) } 36%, 100% { transform: translateX(0) } }
+@keyframes flood {
+  0%, 65%, 100% { opacity: .27 }
+  20% { opacity: .65 }
+  32%, 37% { opacity: 1 }
+}
+@keyframes focus-light {
+  0% { opacity: 0; transform: translate(50%, -50%) skewX(-16deg) }
+  7%, 21% { opacity: .9; transform: translate(50%, -50%) skewX(-16deg) }
+  30% { opacity: 1; transform: translate(50%, -50%) skewX(-10deg) scale(.77, .34) }
+  36%, 100% { opacity: 0; transform: translate(50%, -50%) scale(.5, .15) }
+}
+@keyframes backlight {
+  0% { opacity: 0; transform: translateX(-64%) }
+  9%, 21% { opacity: .75 }
+  34%, 100% { opacity: 0; transform: translateX(64%) }
+}
+@keyframes radiance { 0%, 24%, 43%, 100% { opacity: 0 } 31%, 36% { opacity: 1 } }
 @keyframes refract {
-  0%, 20% { opacity: 0; transform: translate(-50%, -50%) scale(.15) }
-  26% { opacity: 1; transform: translate(-50%, -50%) scale(.74) }
-  46%, 100% { opacity: 0; transform: translate(-50%, -50%) scale(1.1) }
+  0%, 30% { opacity: 0; transform: translate(-50%, -50%) scale(.15) }
+  36% { opacity: 1; transform: translate(-50%, -50%) scale(.74) }
+  56%, 100% { opacity: 0; transform: translate(-50%, -50%) scale(1.1) }
 }
 @keyframes cross {
-  0%, 24% { opacity: 0; transform: scaleX(0) }
-  27%, 33% { opacity: 1 }
-  33% { transform: scaleX(1) }
-  45%, 100% { opacity: 0; transform: scaleX(1) }
+  0%, 36% { opacity: 0; transform: scaleX(0) }
+  38%, 43% { opacity: 1 }
+  43% { transform: scaleX(1) }
+  55%, 100% { opacity: 0; transform: scaleX(1) }
 }
 @keyframes disperse {
-  0%, 32% { opacity: 0; transform: translateX(-100%) }
-  35%, 54% { opacity: 1 }
-  65%, 100% { opacity: 0; transform: translateX(233.33%) }
+  0%, 43% { opacity: 0; transform: translateX(-100%) }
+  45%, 64% { opacity: 1 }
+  75%, 100% { opacity: 0; transform: translateX(233.33%) }
 }
 
 /* Native screenshots */
@@ -706,7 +828,7 @@ footer .icon-button { border: 1px solid var(--edge) }
   nav a { height: 48px; font-size: 1rem }
   .button { padding-inline: 20px }
   .hero-inner { min-height: 480px }
-  .optics { width: 100%; left: 78%; mask-image: linear-gradient(90deg, transparent 16%, #000 27%) }
+  .optics { width: 100%; left: 78%; --fade: linear-gradient(90deg, transparent 16%, #000 27%) }
   .switch { gap: 3px }
   .switch button { font-size: .86rem; padding-inline: 10px; gap: 6px }
   .preview-bar { gap: 6px }
@@ -785,8 +907,11 @@ footer .icon-button { border: 1px solid var(--edge) }
     width: min(174%, 800px);
     margin-block: 0 -2%;
     animation-name: none;
-    mask-image: linear-gradient(transparent, #000 13% 88%, transparent);
+    --fade: linear-gradient(transparent, #000 13% 88%, transparent);
   }
+  .moving .intro::before { visibility: visible }
+  .moving .incident { width: calc(50vw - 7.18% + 20px) }
+  .moving .pulse::before { width: 75vw; height: 45vw }
   .motion { bottom: 9% }
   .switch { flex: 1; gap: 2px }
   .switch button { flex: 1; justify-content: center; padding: 0; min-width: 36px }

@@ -70,12 +70,7 @@
       tilt((event.clientX - box.left) / box.width - .5, (event.clientY - box.top) / box.height - .5);
     }
     function refract() {
-      if (prism.classList.contains("excited")) return;
-      // Cue the light just before impact, leaving the dial and float uninterrupted.
-      for (const animation of prism.getAnimations({ subtree: true })) {
-        const timing = animation.effect.getTiming();
-        if (timing.iterations === Infinity) animation.currentTime = timing.duration * .19;
-      }
+      // Accent the glass locally without jumping the approaching beam forward.
       prism.classList.add("excited");
     }
     $(".burst").onanimationend = () => prism.classList.remove("excited");
