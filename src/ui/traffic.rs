@@ -1,0 +1,2268 @@
+use super::*;
+use jetman_core::{
+    DecodedJwt, DecodedProtobufPayload, FormField, KeyValue, MediaKind, ParsedGraphQl,
+    ParsedSetCookie, SortColumn, SortOrder, SortSpec, decode_grpc_or_protobuf, extract_jwts,
+    format_bytes, format_duration, format_time_local, inspect_media, parse_form_body,
+    parse_graphql, parse_query_params, parse_request_cookies, parse_set_cookies, parse_sse_stream,
+    suggested_body_filename,
+};
+
+impl JetMan {
+    pub(super) fn render_traffic(&self, p: Palette, cx: &Context<Self>) -> Div {
+        let tree_dragging = matches!(self.active_drag, Some(ActiveDrag::TreeWidth { .. }));
+        let tree_splitter = center()
+            .w(px(7.))
+            .h_full()
+            .flex_shrink_0()
+            .cursor_col_resize()
+            .hover(move |s| s.bg(p.blue.alpha(0.14)))
+            .when(tree_dragging, |s| s.bg(p.blue.alpha(0.22)))
+            .on_mouse_down(
+                MouseButton::Left,
+                cx.listener(|app, e: &MouseDownEvent, _, cx| {
+                    if e.click_count == 2 {
+                        app.tree_width = 220.;
+                        app.active_drag = None;
+                    } else {
+                        app.active_drag = Some(ActiveDrag::TreeWidth {
+                            start_x: f32::from(e.position.x),
+                            start_width: app.tree_width,
+                        });
+                    }
+                    cx.notify();
+                }),
+            )
+            .child(
+                div()
+                    .w(px(1.))
+                    .h_full()
+                    .bg(if tree_dragging { p.blue } else { p.line }),
+            );
+
+        let main_split = match self.split_layout {
+            SplitLayout::Bottom => {
+                let dragging = matches!(self.active_drag, Some(ActiveDrag::InspectorHeight { .. }));
+                let h_splitter = center()
+                    .w_full()
+                    .h(px(7.))
+                    .flex_shrink_0()
+                    .cursor_row_resize()
+                    .bg(if dragging { p.blue.alpha(0.18) } else { p.soft })
+                    .border_t_1()
+                    .border_b_1()
+                    .border_color(if dragging { p.blue } else { p.line })
+                    .hover(move |s| s.bg(p.blue.alpha(0.14)).border_color(p.blue))
+                    .on_mouse_down(
+                        MouseButton::Left,
+                        cx.listener(|app, e: &MouseDownEvent, _, cx| {
+                            if e.click_count == 2 {
+                                app.inspector_height = 320.;
+                                app.active_drag = None;
+                            } else {
+                                app.active_drag = Some(ActiveDrag::InspectorHeight {
+                                    start_y: f32::from(e.position.y),
+                                    start_height: app.inspector_height,
+                                });
+                            }
+                            cx.notify();
+                        }),
+                    )
+                    .child(div().w(px(36.)).h(px(3.)).rounded(px(2.)).bg(if dragging {
+                        p.blue
+                    } else {
+                        p.muted.alpha(0.45)
+                    }));
+
+                col()
+                    .flex_1()
+                    .min_w_0()
+                    .h_full()
+                    .child(self.traffic_table(p, cx))
+                    .child(h_splitter)
+                    .child(self.inspector_pane(p, cx))
+            }
+            SplitLayout::Right => {
+                let dragging = matches!(self.active_drag, Some(ActiveDrag::InspectorWidth { .. }));
+                let v_splitter = center()
+                    .w(px(7.))
+                    .h_full()
+                    .flex_shrink_0()
+                    .cursor_col_resize()
+                    .bg(if dragging { p.blue.alpha(0.18) } else { p.soft })
+                    .border_l_1()
+                    .border_r_1()
+                    .border_color(if dragging { p.blue } else { p.line })
+                    .hover(move |s| s.bg(p.blue.alpha(0.14)).border_color(p.blue))
+                    .on_mouse_down(
+                        MouseButton::Left,
+                        cx.listener(|app, e: &MouseDownEvent, _, cx| {
+                            if e.click_count == 2 {
+                                app.inspector_width = 480.;
+                                app.active_drag = None;
+                            } else {
+                                app.active_drag = Some(ActiveDrag::InspectorWidth {
+                                    start_x: f32::from(e.position.x),
+                                    start_width: app.inspector_width,
+                                });
+                            }
+                            cx.notify();
+                        }),
+                    )
+                    .child(div().w(px(3.)).h(px(36.)).rounded(px(2.)).bg(if dragging {
+                        p.blue
+                    } else {
+                        p.muted.alpha(0.45)
+                    }));
+
+                row()
+                    .items_stretch()
+                    .flex_1()
+                    .min_w_0()
+                    .h_full()
+                    .child(self.traffic_table(p, cx))
+                    .child(v_splitter)
+                    .child(self.inspector_pane(p, cx))
+            }
+        };
+
+        row()
+            .flex_1()
+            .min_h_0()
+            .w_full()
+            .child(self.domain_tree(p, cx))
+            .child(tree_splitter)
+            .child(main_split)
+    }
+
+    fn domain_tree(&self, p: Palette, cx: &Context<Self>) -> Div {
+        let domains = self.store.domains();
+        let apps = self.store.apps();
+        let mutated_count = self.store.all().iter().filter(|e| e.is_mutated()).count();
+        let pinned_count =
+            domains.iter().filter(|d| d.pinned).count() + apps.iter().filter(|a| a.pinned).count();
+
+        let filter_row = |id: &'static str,
+                          label: &'static str,
+                          glyph: Icon,
+                          count: usize,
+                          active: bool,
+                          target: DomainFilter| {
+            p.hit(SharedString::from(format!("df-{id}")), label)
+                .h(px(28.))
+                .px(px(8.))
+                .gap(px(7.))
+                .rounded(px(p.radius.row))
+                .when(active, |s| s.bg(p.tint))
+                .when(!active, |s| s.hover(move |s| s.bg(p.hover)))
+                .child(icon(glyph, 14., if active { p.blue } else { p.muted }))
+                .child(
+                    text(label, 12., if active { p.ink } else { p.dim }).font_weight(if active {
+                        FontWeight::MEDIUM
+                    } else {
+                        FontWeight::NORMAL
+                    }),
+                )
+                .child(spacer())
+                .when(count > 0, |s| {
+                    s.child(mono(count.to_string(), 11., p.muted))
+                })
+                .on_click(cx.listener(move |app, _, _, cx| {
+                    app.domain_filter = target;
+                    app.selected_host = None;
+                    app.selected_app = None;
+                    app.rebuild_filter(cx);
+                    cx.notify();
+                }))
+        };
+
+        // Domains | Apps segmented switcher
+        let mode_pill = |mode: TreeMode, label: &'static str, count: usize| {
+            let active = self.tree_mode == mode;
+            p.hit(SharedString::from(format!("tmode-{label}")), label)
+                .flex_1()
+                .h(px(24.))
+                .gap(px(4.))
+                .justify_center()
+                .rounded(px(p.radius.pill))
+                .when(active, |s| s.bg(p.panel).border_1().border_color(p.edge))
+                .when(!active, |s| s.hover(move |s| s.bg(p.hover)))
+                .child(
+                    text(label, 11.5, if active { p.ink } else { p.muted }).font_weight(
+                        if active {
+                            FontWeight::MEDIUM
+                        } else {
+                            FontWeight::NORMAL
+                        },
+                    ),
+                )
+                .when(count > 0, |s| {
+                    s.child(mono(count.to_string(), 10., p.muted))
+                })
+                .on_click(cx.listener(move |app, _, _, cx| {
+                    app.tree_mode = mode;
+                    cx.notify();
+                }))
+        };
+
+        let mut tree_list = col().gap(px(2.));
+        match self.tree_mode {
+            TreeMode::Domains => {
+                for bucket in domains {
+                    let host = bucket.host.clone();
+                    let host_pin = host.clone();
+                    let selected = self.selected_host.as_deref() == Some(host.as_str());
+                    tree_list = tree_list.child(
+                        row()
+                            .h(px(27.))
+                            .px(px(6.))
+                            .gap(px(6.))
+                            .rounded(px(p.radius.row))
+                            .when(selected, |s| s.bg(p.tint))
+                            .when(!selected, |s| s.hover(move |s| s.bg(p.hover)))
+                            .child(
+                                p.hit(SharedString::from(format!("pin-host-{host}")), "Pin domain")
+                                    .size(px(18.))
+                                    .justify_center()
+                                    .rounded(px(4.))
+                                    .child(icon(
+                                        Icon::Pin,
+                                        12.,
+                                        if bucket.pinned {
+                                            p.amber
+                                        } else {
+                                            p.muted.alpha(0.45)
+                                        },
+                                    ))
+                                    .on_click(cx.listener(move |app, _, _, cx| {
+                                        cx.stop_propagation();
+                                        app.store.toggle_pin_host(&host_pin);
+                                        app.rebuild_filter(cx);
+                                        cx.notify();
+                                    })),
+                            )
+                            .child(
+                                p.hit(SharedString::from(format!("host-sel-{host}")), host.clone())
+                                    .flex_1()
+                                    .min_w_0()
+                                    .gap(px(5.))
+                                    .child(
+                                        text(
+                                            host.clone(),
+                                            12.,
+                                            if selected { p.ink } else { p.dim },
+                                        )
+                                        .truncate()
+                                        .min_w_0()
+                                        .flex_1(),
+                                    )
+                                    .when(bucket.has_mutations, |s| s.child(dot(p.amber, 5.)))
+                                    .when(bucket.has_errors, |s| s.child(dot(p.red, 5.)))
+                                    .child(mono(bucket.count.to_string(), 10.5, p.muted))
+                                    .on_click(cx.listener(move |app, _, _, cx| {
+                                        app.domain_filter = DomainFilter::All;
+                                        app.selected_app = None;
+                                        app.selected_host = if app.selected_host.as_deref()
+                                            == Some(host.as_str())
+                                        {
+                                            None
+                                        } else {
+                                            Some(host.clone())
+                                        };
+                                        app.rebuild_filter(cx);
+                                        cx.notify();
+                                    })),
+                            ),
+                    );
+                }
+            }
+            TreeMode::Apps => {
+                for bucket in apps {
+                    let app_name = bucket.app.clone();
+                    let app_pin = app_name.clone();
+                    let selected = self.selected_app.as_deref() == Some(app_name.as_str());
+                    let glyph = app_glyph(&app_name);
+                    tree_list = tree_list.child(
+                        row()
+                            .h(px(27.))
+                            .px(px(6.))
+                            .gap(px(5.))
+                            .rounded(px(p.radius.row))
+                            .when(selected, |s| s.bg(p.tint))
+                            .when(!selected, |s| s.hover(move |s| s.bg(p.hover)))
+                            .child(
+                                p.hit(SharedString::from(format!("pin-app-{app_name}")), "Pin app")
+                                    .size(px(18.))
+                                    .justify_center()
+                                    .rounded(px(4.))
+                                    .child(icon(
+                                        Icon::Pin,
+                                        12.,
+                                        if bucket.pinned {
+                                            p.amber
+                                        } else {
+                                            p.muted.alpha(0.45)
+                                        },
+                                    ))
+                                    .on_click(cx.listener(move |app, _, _, cx| {
+                                        cx.stop_propagation();
+                                        app.store.toggle_pin_app(&app_pin);
+                                        app.rebuild_filter(cx);
+                                        cx.notify();
+                                    })),
+                            )
+                            .child(
+                                p.hit(
+                                    SharedString::from(format!("app-sel-{app_name}")),
+                                    app_name.clone(),
+                                )
+                                .flex_1()
+                                .min_w_0()
+                                .gap(px(5.))
+                                .child(icon(glyph, 13., if selected { p.blue } else { p.muted }))
+                                .child(
+                                    text(
+                                        app_name.clone(),
+                                        12.,
+                                        if selected { p.ink } else { p.dim },
+                                    )
+                                    .truncate()
+                                    .min_w_0()
+                                    .flex_1(),
+                                )
+                                .when(bucket.has_mutations, |s| s.child(dot(p.amber, 5.)))
+                                .when(bucket.has_errors, |s| s.child(dot(p.red, 5.)))
+                                .child(mono(bucket.count.to_string(), 10.5, p.muted))
+                                .on_click(cx.listener(
+                                    move |app, _, _, cx| {
+                                        app.domain_filter = DomainFilter::All;
+                                        app.selected_host = None;
+                                        app.selected_app = if app.selected_app.as_deref()
+                                            == Some(app_name.as_str())
+                                        {
+                                            None
+                                        } else {
+                                            Some(app_name.clone())
+                                        };
+                                        app.rebuild_filter(cx);
+                                        cx.notify();
+                                    },
+                                )),
+                            ),
+                    );
+                }
+            }
+        }
+
+        let domain_count = self.store.domains().len();
+        let app_count = self.store.apps().len();
+        col()
+            .w(px(self.tree_width))
+            .h_full()
+            .flex_shrink_0()
+            .p(px(8.))
+            .gap(px(8.))
+            .child(
+                col()
+                    .gap(px(2.))
+                    .child(filter_row(
+                        "all",
+                        "All Traffic",
+                        Icon::Globe,
+                        self.store.len(),
+                        self.domain_filter == DomainFilter::All
+                            && self.selected_host.is_none()
+                            && self.selected_app.is_none(),
+                        DomainFilter::All,
+                    ))
+                    .child(filter_row(
+                        "pinned",
+                        "Pinned",
+                        Icon::Pin,
+                        pinned_count,
+                        self.domain_filter == DomainFilter::Pinned,
+                        DomainFilter::Pinned,
+                    ))
+                    .child(filter_row(
+                        "mutated",
+                        "Rule Mutated",
+                        Icon::Bolt,
+                        mutated_count,
+                        self.domain_filter == DomainFilter::Mutated,
+                        DomainFilter::Mutated,
+                    )),
+            )
+            .child(divider(p))
+            .child(
+                row()
+                    .p(px(3.))
+                    .gap(px(3.))
+                    .rounded(px(p.radius.pill))
+                    .bg(p.soft)
+                    .child(mode_pill(TreeMode::Domains, "Domains", domain_count))
+                    .child(mode_pill(TreeMode::Apps, "Apps", app_count)),
+            )
+            .child(scroll("domain-tree").child(tree_list))
+    }
+
+    #[allow(clippy::too_many_arguments)]
+    fn sort_header_cell(
+        &self,
+        col: SortColumn,
+        label: &'static str,
+        resize: Option<ResizableCol>,
+        align_right: bool,
+        p: Palette,
+        cx: &Context<Self>,
+    ) -> Div {
+        let rank_and_spec: Option<(usize, SortSpec)> = self
+            .sort_keys
+            .iter()
+            .enumerate()
+            .find(|(_, k)| k.column == col)
+            .map(|(i, k)| (i + 1, *k));
+        let active = rank_and_spec.is_some();
+        let multi = self.sort_keys.len() > 1;
+        let fg = if active { p.blue } else { p.muted };
+        let mut btn = p
+            .hit(
+                SharedString::from(format!("sort-{label}")),
+                format!("Sort by {label} (Shift+Click for multi-sort)"),
+            )
+            .flex_1()
+            .min_w_0()
+            .h(px(22.))
+            .gap(px(3.))
+            .rounded(px(4.))
+            .px(px(4.))
+            .hover(move |s| s.bg(p.hover))
+            .on_click(cx.listener(move |app, e: &ClickEvent, _, cx| {
+                app.toggle_sort(col, e.modifiers().shift, cx);
+            }));
+        if align_right {
+            btn = btn.justify_end();
+        }
+        btn = btn.child(strong(label, 11., fg).truncate()).when_some(
+            rank_and_spec,
+            |s, (rank, spec)| {
+                let caret = match spec.order {
+                    SortOrder::Asc => Icon::Up,
+                    SortOrder::Desc => Icon::Down,
+                };
+                s.child(icon(caret, 10., p.blue)).when(multi, |s| {
+                    s.child(mono(rank.to_string(), 9.5, p.blue).font_weight(FontWeight::SEMIBOLD))
+                })
+            },
+        );
+
+        let mut wrapper = row().h_full().min_w_0().child(btn);
+        if let Some(rc) = resize {
+            let w = self.col_widths.get(rc);
+            let dragging = matches!(
+                self.active_drag,
+                Some(ActiveDrag::ColumnWidth { col: c, .. }) if c == rc
+            );
+            wrapper = wrapper.w(px(w)).flex_shrink_0().child(
+                center()
+                    .w(px(6.))
+                    .h(px(18.))
+                    .flex_shrink_0()
+                    .cursor_col_resize()
+                    .on_mouse_down(
+                        MouseButton::Left,
+                        cx.listener(move |app, e: &MouseDownEvent, _, cx| {
+                            cx.stop_propagation();
+                            if e.click_count == 2 {
+                                app.col_widths.reset(rc);
+                                app.active_drag = None;
+                            } else {
+                                app.active_drag = Some(ActiveDrag::ColumnWidth {
+                                    col: rc,
+                                    start_x: f32::from(e.position.x),
+                                    start_width: app.col_widths.get(rc),
+                                });
+                            }
+                            cx.notify();
+                        }),
+                    )
+                    .child(div().w(px(1.)).h(px(12.)).rounded(px(1.)).bg(if dragging {
+                        p.blue
+                    } else {
+                        p.line
+                    })),
+            );
+        } else {
+            wrapper = wrapper.flex_1();
+        }
+        wrapper
+    }
+
+    fn sort_toolbar(&self, compact_cols: bool, p: Palette, cx: &Context<Self>) -> Div {
+        const PRESETS: [(SortColumn, &str); 7] = [
+            (SortColumn::Started, "Time"),
+            (SortColumn::Duration, "Duration"),
+            (SortColumn::Size, "Size"),
+            (SortColumn::ErrorsFirst, "Errors"),
+            (SortColumn::Host, "Host"),
+            (SortColumn::Client, "App"),
+            (SortColumn::Method, "Method"),
+        ];
+
+        let mut pills = row().gap(px(4.)).flex_wrap().min_w_0();
+        for (col_kind, label) in PRESETS {
+            let match_info = self
+                .sort_keys
+                .iter()
+                .enumerate()
+                .find(|(_, k)| k.column == col_kind)
+                .map(|(i, k)| (i + 1, k.order));
+            let active = match_info.is_some();
+            let multi = self.sort_keys.len() > 1;
+            pills = pills.child(
+                p.hit(
+                    SharedString::from(format!("qsort-{label}")),
+                    format!("Sort by {label} (Shift+Click to stack multi-sort)"),
+                )
+                .h(px(21.))
+                .px(px(7.))
+                .gap(px(3.))
+                .rounded(px(p.radius.pill))
+                .when(active, |s| {
+                    s.bg(p.tint).border_1().border_color(p.blue.alpha(0.45))
+                })
+                .when(!active, |s| s.hover(move |s| s.bg(p.hover)))
+                .child(
+                    text(label, 11., if active { p.blue } else { p.muted }).font_weight(
+                        if active {
+                            FontWeight::MEDIUM
+                        } else {
+                            FontWeight::NORMAL
+                        },
+                    ),
+                )
+                .when_some(match_info, |s, (rank, order)| {
+                    let caret = match order {
+                        SortOrder::Asc => Icon::Up,
+                        SortOrder::Desc => Icon::Down,
+                    };
+                    s.child(icon(caret, 9., p.blue)).when(multi, |s| {
+                        s.child(
+                            mono(rank.to_string(), 9., p.blue).font_weight(FontWeight::SEMIBOLD),
+                        )
+                    })
+                })
+                .on_click(cx.listener(move |app, e: &ClickEvent, _, cx| {
+                    if e.modifiers().shift {
+                        app.toggle_sort(col_kind, true, cx);
+                    } else {
+                        app.set_sort_preset(col_kind, cx);
+                    }
+                })),
+            );
+        }
+
+        let is_default = self.sort_keys.len() == 1
+            && self.sort_keys[0] == SortSpec::new(SortColumn::Started, SortOrder::Desc);
+        let multi_chain = if self.sort_keys.len() > 1 {
+            Some(
+                self.sort_keys
+                    .iter()
+                    .map(|k| {
+                        let arrow = match k.order {
+                            SortOrder::Asc => "↑",
+                            SortOrder::Desc => "↓",
+                        };
+                        format!("{}{arrow}", k.column.label())
+                    })
+                    .collect::<Vec<_>>()
+                    .join(" → "),
+            )
+        } else {
+            None
+        };
+
+        row()
+            .w_full()
+            .min_h(px(29.))
+            .px(px(10.))
+            .py(px(3.))
+            .gap(px(6.))
+            .bg(p.card)
+            .border_b_1()
+            .border_color(p.line)
+            .flex_shrink_0()
+            .child(icon(Icon::Funnel, 12., p.muted))
+            .child(text("Sort", 11., p.muted))
+            .child(pills)
+            .child(spacer())
+            .when_some(multi_chain, |s, chain| {
+                s.child(mono(chain, 10.5, p.blue).truncate())
+            })
+            .when(self.sort_keys.len() == 1 && !compact_cols, |s| {
+                s.child(mono("Shift+Click: multi-sort", 10.5, p.muted))
+            })
+            .when(!is_default, |s| {
+                s.child(
+                    p.hit("qsort-reset", "Reset sort to newest first")
+                        .h(px(20.))
+                        .px(px(7.))
+                        .rounded(px(p.radius.pill))
+                        .bg(p.soft)
+                        .hover(move |s| s.bg(p.hover))
+                        .child(text("Reset", 10.5, p.dim))
+                        .on_click(cx.listener(|app, _, _, cx| app.reset_sort(cx))),
+                )
+            })
+    }
+
+    fn traffic_table(&self, p: Palette, cx: &Context<Self>) -> Div {
+        let ids = self.filtered_ids.clone();
+        let compact_cols = self.split_layout == SplitLayout::Right;
+        let sort_bar = self.sort_toolbar(compact_cols, p, cx);
+        let header = row()
+            .w_full()
+            .h(px(28.))
+            .px(px(8.))
+            .gap(px(4.))
+            .bg(p.soft)
+            .border_b_1()
+            .border_color(p.line)
+            .flex_shrink_0()
+            .child(self.sort_header_cell(
+                SortColumn::Started,
+                "Started",
+                Some(ResizableCol::Started),
+                false,
+                p,
+                cx,
+            ))
+            .child(self.sort_header_cell(
+                SortColumn::Method,
+                "Method",
+                Some(ResizableCol::Method),
+                false,
+                p,
+                cx,
+            ))
+            .child(self.sort_header_cell(
+                SortColumn::Status,
+                "Status",
+                Some(ResizableCol::Status),
+                false,
+                p,
+                cx,
+            ))
+            .child(self.sort_header_cell(
+                SortColumn::Host,
+                "Host",
+                Some(ResizableCol::Host),
+                false,
+                p,
+                cx,
+            ))
+            .child(self.sort_header_cell(SortColumn::Path, "Path", None, false, p, cx))
+            .when(!compact_cols, |s| {
+                s.child(self.sort_header_cell(
+                    SortColumn::Protocol,
+                    "Proto",
+                    Some(ResizableCol::Proto),
+                    false,
+                    p,
+                    cx,
+                ))
+            })
+            .child(self.sort_header_cell(
+                SortColumn::Duration,
+                "Duration",
+                Some(ResizableCol::Duration),
+                true,
+                p,
+                cx,
+            ))
+            .when(!compact_cols, |s| {
+                s.child(self.sort_header_cell(
+                    SortColumn::Size,
+                    "Size",
+                    Some(ResizableCol::Size),
+                    true,
+                    p,
+                    cx,
+                ))
+            });
+
+        if ids.is_empty() {
+            let empty_title = if self.store.is_empty() {
+                "Listening for HTTP & HTTPS traffic"
+            } else {
+                "No matching requests"
+            };
+            let empty_detail = format!(
+                "Proxy active on {}. Use Targeted Capture env in your terminal or load a sample debugging session to explore SSE, MCP, Rule Trace, and Diff.",
+                self.proxy_status.addr
+            );
+            return col()
+                .flex_1()
+                .h_full()
+                .min_w(px(280.))
+                .min_h(px(220.))
+                .child(sort_bar)
+                .child(header)
+                .child(
+                    col()
+                        .flex_1()
+                        .min_h_0()
+                        .px(px(24.))
+                        .py(px(20.))
+                        .items_center()
+                        .justify_center()
+                        .gap(px(14.))
+                        .child(
+                            col()
+                                .items_center()
+                                .gap(px(6.))
+                                .child(icon(Icon::Traffic, 30., p.blue).mb(px(2.)))
+                                .child(strong(empty_title, 15., p.ink))
+                                .child(
+                                    text(empty_detail, 12.5, p.muted)
+                                        .max_w(px(480.))
+                                        .text_center(),
+                                ),
+                        )
+                        .when(self.store.is_empty(), |s| {
+                            s.child(
+                                row()
+                                    .gap(px(10.))
+                                    .child(
+                                        action(
+                                            "empty-copy-env",
+                                            "Copy Shell Capture Env",
+                                            Some(Icon::Terminal),
+                                            true,
+                                            p,
+                                        )
+                                        .on_click(
+                                            cx.listener(|app, _, _, cx| {
+                                                app.copy_targeted_shell_env(cx);
+                                            }),
+                                        ),
+                                    )
+                                    .child(
+                                        action(
+                                            "empty-load-sample",
+                                            "Load Sample Session",
+                                            Some(Icon::Rocket),
+                                            false,
+                                            p,
+                                        )
+                                        .on_click(
+                                            cx.listener(|app, _, _, cx| {
+                                                app.load_sample_session(cx);
+                                            }),
+                                        ),
+                                    ),
+                            )
+                        }),
+                );
+        }
+
+        let view = cx.entity();
+        let count = ids.len();
+        let list = uniform_list("traffic-rows", count, move |range, _, cx| {
+            let ids = ids.clone();
+            view.update(cx, |app, cx| {
+                range
+                    .map(|idx| {
+                        let id = ids[idx];
+                        app.render_traffic_row(id, idx, p, cx)
+                    })
+                    .collect()
+            })
+        })
+        .track_scroll(&self.traffic_scroll)
+        .w_full()
+        .flex_1()
+        .min_h_0();
+
+        col()
+            .flex_1()
+            .h_full()
+            .min_w(px(280.))
+            .min_h(px(140.))
+            .child(sort_bar)
+            .child(header)
+            .child(list)
+    }
+
+    fn render_traffic_row(&self, id: u64, idx: usize, p: Palette, cx: &Context<Self>) -> Div {
+        let Some(ex) = self.store.get(id) else {
+            return div().h(px(28.));
+        };
+        let cw = self.col_widths;
+        let compact_cols = self.split_layout == SplitLayout::Right;
+        let selected = self.selected_id == Some(id);
+        let zebra = idx % 2 == 1;
+        let bg = if selected {
+            p.tint
+        } else if zebra {
+            p.ink.alpha(if p.dark { 0.025 } else { 0.02 })
+        } else {
+            rgba(0)
+        };
+
+        row()
+            .w_full()
+            .h(px(28.))
+            .px(px(8.))
+            .gap(px(4.))
+            .bg(bg)
+            .border_b_1()
+            .border_color(p.line.alpha(0.45))
+            .cursor_pointer()
+            .when(!selected, |s| s.hover(move |s| s.bg(p.hover)))
+            .on_mouse_down(
+                MouseButton::Left,
+                cx.listener(move |app, _, _, cx| {
+                    if app.selected_id != Some(id) {
+                        app.selected_id = Some(id);
+                        app.json_collapsed.clear();
+                    }
+                    if app.store.get(id).is_some_and(|e| {
+                        (e.is_sse() || e.protocol == ProtocolKind::WebSocket)
+                            && app.inspector_tab == InspectorTab::Overview
+                    }) {
+                        app.inspector_tab = InspectorTab::Stream;
+                    }
+                    cx.notify();
+                }),
+            )
+            .child(
+                row()
+                    .w(px(cw.started))
+                    .px(px(4.))
+                    .flex_shrink_0()
+                    .overflow_hidden()
+                    .child(mono(format_time_local(ex.started_at), 11., p.muted)),
+            )
+            .child(
+                row()
+                    .w(px(cw.method))
+                    .px(px(4.))
+                    .flex_shrink_0()
+                    .overflow_hidden()
+                    .child(method_badge(&ex.method, p)),
+            )
+            .child(
+                row()
+                    .w(px(cw.status))
+                    .px(px(4.))
+                    .flex_shrink_0()
+                    .overflow_hidden()
+                    .child(if !ex.completed && ex.status.is_none() {
+                        badge("…", p.blue, p)
+                    } else {
+                        status_badge(ex.status, p)
+                    }),
+            )
+            .child(
+                row()
+                    .w(px(cw.host))
+                    .px(px(4.))
+                    .gap(px(5.))
+                    .flex_shrink_0()
+                    .min_w_0()
+                    .overflow_hidden()
+                    .when(ex.is_mutated(), |s| s.child(dot(p.amber, 6.)))
+                    .child(text(ex.host.clone(), 12., p.ink).truncate().min_w_0()),
+            )
+            .child(
+                row()
+                    .flex_1()
+                    .px(px(4.))
+                    .min_w_0()
+                    .overflow_hidden()
+                    .child(mono(ex.path_and_query(), 11.5, p.dim).truncate()),
+            )
+            .when(!compact_cols, |s| {
+                s.child(
+                    row()
+                        .w(px(cw.proto))
+                        .px(px(4.))
+                        .flex_shrink_0()
+                        .overflow_hidden()
+                        .child(protocol_badge(ex.protocol, p)),
+                )
+            })
+            .child(
+                row()
+                    .w(px(cw.duration))
+                    .px(px(4.))
+                    .pr(px(10.))
+                    .flex_shrink_0()
+                    .justify_end()
+                    .overflow_hidden()
+                    .child(mono(format_duration(ex.timing.total_ms), 11., p.muted)),
+            )
+            .when(!compact_cols, |s| {
+                s.child(
+                    row()
+                        .w(px(cw.size))
+                        .px(px(4.))
+                        .pr(px(10.))
+                        .flex_shrink_0()
+                        .justify_end()
+                        .overflow_hidden()
+                        .child(mono(format_bytes(ex.response_body.total_len), 11., p.muted)),
+                )
+            })
+    }
+
+    fn inspector_shell(&self, p: Palette) -> Div {
+        match self.split_layout {
+            SplitLayout::Bottom => col()
+                .w_full()
+                .h(px(self.inspector_height))
+                .flex_shrink_0()
+                .bg(p.card),
+            SplitLayout::Right => col()
+                .w(px(self.inspector_width))
+                .h_full()
+                .flex_shrink_0()
+                .bg(p.card),
+        }
+    }
+
+    fn layout_toggle_button(&self, p: Palette, cx: &Context<Self>) -> focus::Button {
+        let is_right = self.split_layout == SplitLayout::Right;
+        let label = if is_right { "Bottom" } else { "Side" };
+        p.hit("toggle-split-layout", "Switch Bottom / Right split layout")
+            .h(px(24.))
+            .px(px(8.))
+            .gap(px(5.))
+            .rounded(px(p.radius.pill))
+            .bg(p.surface_alt)
+            .hover(move |s| s.bg(p.hover))
+            .child(icon(Icon::Collapse, 12., p.dim))
+            .child(text(label, 11.5, p.ink))
+            .on_click(cx.listener(|app, _, _, cx| {
+                app.split_layout = match app.split_layout {
+                    SplitLayout::Bottom => SplitLayout::Right,
+                    SplitLayout::Right => SplitLayout::Bottom,
+                };
+                app.persist_layout();
+                cx.notify();
+            }))
+    }
+
+    fn inspector_pane(&self, p: Palette, cx: &Context<Self>) -> Div {
+        let Some(ex) = self.selected_id.and_then(|id| self.store.get(id)) else {
+            return self
+                .inspector_shell(p)
+                .child(
+                    row()
+                        .h(px(34.))
+                        .px(px(10.))
+                        .border_b_1()
+                        .border_color(p.line)
+                        .bg(p.soft)
+                        .child(text("Inspector", 12., p.muted).font_weight(FontWeight::MEDIUM))
+                        .child(spacer())
+                        .child(self.layout_toggle_button(p, cx)),
+                )
+                .child(empty_state(
+                    Icon::Eye,
+                    "Select a request to inspect",
+                    "Inspect headers, foldable JSON / Table payloads, SSE & WSS streams, phase timings, and Rule Mutation Traces.",
+                    p,
+                ));
+        };
+
+        let stream_pill = if ex.protocol == ProtocolKind::WebSocket || !ex.ws_frames.is_empty() {
+            Some("WS")
+        } else if ex.is_sse() {
+            Some("SSE")
+        } else if ex.is_mcp() {
+            Some("MCP")
+        } else {
+            None
+        };
+        let compact_tabs = self.split_layout == SplitLayout::Right;
+        let tabs = [
+            (
+                InspectorTab::Overview,
+                if compact_tabs {
+                    "Overview"
+                } else {
+                    "Overview & Timing"
+                },
+                None,
+            ),
+            (InspectorTab::Request, "Request", None),
+            (InspectorTab::Response, "Response", None),
+            (
+                InspectorTab::Stream,
+                if compact_tabs {
+                    "Stream"
+                } else {
+                    "Stream / AI"
+                },
+                stream_pill,
+            ),
+            (
+                InspectorTab::Trace,
+                if compact_tabs { "Trace" } else { "Rule Trace" },
+                (!ex.mutations.is_empty()).then_some("HIT"),
+            ),
+        ];
+
+        let mut tab_strip = row().gap(px(4.)).flex_wrap().min_w_0();
+        for (tab, label, pill_hint) in tabs {
+            let active = self.inspector_tab == tab;
+            tab_strip = tab_strip.child(
+                p.hit(SharedString::from(format!("itab-{label}")), label)
+                    .h(px(25.))
+                    .px(px(if compact_tabs { 8. } else { 10. }))
+                    .gap(px(4.))
+                    .rounded(px(p.radius.pill))
+                    .when(active, |s| s.bg(p.panel).border_1().border_color(p.edge))
+                    .when(!active, |s| s.hover(move |s| s.bg(p.hover)))
+                    .child(
+                        text(label, 12., if active { p.ink } else { p.muted })
+                            .font_weight(if active {
+                                FontWeight::MEDIUM
+                            } else {
+                                FontWeight::NORMAL
+                            })
+                            .whitespace_nowrap(),
+                    )
+                    .when_some(pill_hint, |s, h| {
+                        s.child(badge(
+                            h,
+                            if tab == InspectorTab::Trace {
+                                p.amber
+                            } else {
+                                p.purple
+                            },
+                            p,
+                        ))
+                    })
+                    .on_click(cx.listener(move |app, _, _, cx| {
+                        app.inspector_tab = tab;
+                        cx.notify();
+                    })),
+            );
+        }
+
+        let actions_strip = row()
+            .gap(px(4.))
+            .flex_shrink_0()
+            .child(
+                tool("inspect-repeat", "Repeat Request (⌘R)", Icon::Refresh, p)
+                    .size(px(25.))
+                    .on_click(cx.listener(|app, _, _, cx| app.repeat_selected(cx))),
+            )
+            .child(
+                tool(
+                    "inspect-repeat-adv",
+                    "Repeat Advanced — Concurrent Stress Replay (⌘⇧L)",
+                    Icon::Bolt,
+                    p,
+                )
+                .size(px(25.))
+                .on_click(cx.listener(|app, _, _, cx| app.open_repeat_advanced(cx))),
+            )
+            .child(
+                tool(
+                    "inspect-mock-local",
+                    "Create Map Local Mock from this response",
+                    Icon::Code,
+                    p,
+                )
+                .size(px(25.))
+                .on_click(cx.listener(|app, _, w, cx| app.open_map_local_for_selected(w, cx))),
+            )
+            .child(
+                tool(
+                    "inspect-add-bp",
+                    "Add live Breakpoint on this endpoint",
+                    Icon::Pause,
+                    p,
+                )
+                .size(px(25.))
+                .on_click(cx.listener(|app, _, _, cx| app.add_breakpoint_for_selected(cx))),
+            )
+            .child(
+                action("inspect-compose", "Compose", Some(Icon::Compose), false, p)
+                    .h(px(24.))
+                    .px(px(8.))
+                    .on_click(cx.listener(|app, _, w, cx| app.open_selected_in_compose(w, cx))),
+            )
+            .child(
+                tool("inspect-curl", "Copy cURL", Icon::Copy, p)
+                    .size(px(25.))
+                    .on_click(cx.listener(|app, _, _, cx| app.copy_selected_curl(cx))),
+            )
+            .child(
+                p.hit("inspect-fetch", "Copy as JS fetch()")
+                    .h(px(24.))
+                    .px(px(6.))
+                    .rounded(px(p.radius.pill))
+                    .hover(move |s| s.bg(p.hover))
+                    .child(mono("JS", 11., p.dim).font_weight(FontWeight::SEMIBOLD))
+                    .on_click(cx.listener(|app, _, _, cx| app.copy_selected_fetch(cx))),
+            )
+            .child(
+                p.hit("inspect-py", "Copy as Python requests")
+                    .h(px(24.))
+                    .px(px(6.))
+                    .rounded(px(p.radius.pill))
+                    .hover(move |s| s.bg(p.hover))
+                    .child(mono("Py", 11., p.dim).font_weight(FontWeight::SEMIBOLD))
+                    .on_click(cx.listener(|app, _, _, cx| app.copy_selected_python(cx))),
+            )
+            .child(
+                tool("inspect-har", "Copy Session HAR 1.2", Icon::Export, p)
+                    .size(px(25.))
+                    .on_click(cx.listener(|app, _, _, cx| app.copy_session_har(cx))),
+            )
+            .child(self.layout_toggle_button(p, cx));
+
+        let tab_bar = if compact_tabs {
+            col()
+                .px(px(10.))
+                .py(px(6.))
+                .gap(px(6.))
+                .border_b_1()
+                .border_color(p.line)
+                .bg(p.soft)
+                .flex_shrink_0()
+                .child(tab_strip)
+                .child(row().child(spacer()).child(actions_strip))
+        } else {
+            row()
+                .min_h(px(36.))
+                .px(px(10.))
+                .py(px(4.))
+                .gap(px(8.))
+                .border_b_1()
+                .border_color(p.line)
+                .bg(p.soft)
+                .flex_shrink_0()
+                .child(tab_strip)
+                .child(spacer())
+                .child(actions_strip)
+        };
+
+        let content = match self.inspector_tab {
+            InspectorTab::Overview => self.inspect_overview(ex, p, cx),
+            InspectorTab::Request => self.inspect_request(ex, p, cx),
+            InspectorTab::Response => self.inspect_response(ex, p, cx),
+            InspectorTab::Stream => self.inspect_stream(ex, p, cx),
+            InspectorTab::Trace => self.inspect_trace(ex, p),
+        };
+
+        self.inspector_shell(p).child(tab_bar).child(
+            scroll("inspector-body")
+                .p(px(12.))
+                .gap(px(12.))
+                .child(content),
+        )
+    }
+
+    fn inspect_overview(&self, ex: &HttpExchange, p: Palette, cx: &Context<Self>) -> Div {
+        let total = ex.timing.total_ms.unwrap_or(1.0).max(1.0);
+        let phase_bar = |label: &'static str, ms: Option<f64>, color: Rgba| {
+            let val = ms.unwrap_or(0.0);
+            let pct = ((val / total) as f32).clamp(0.0, 1.0);
+            row()
+                .gap(px(10.))
+                .child(div().w(px(76.)).child(text(label, 12., p.muted)))
+                .child(
+                    div()
+                        .flex_1()
+                        .h(px(8.))
+                        .rounded(px(4.))
+                        .bg(p.ink.alpha(0.07))
+                        .overflow_hidden()
+                        .when(val > 0.0, |s| {
+                            s.child(
+                                div()
+                                    .h_full()
+                                    .min_w(px(4.))
+                                    .w(relative(pct))
+                                    .rounded(px(4.))
+                                    .bg(color),
+                            )
+                        }),
+                )
+                .child(
+                    div()
+                        .w(px(68.))
+                        .child(mono(format_duration(ms), 11.5, p.ink)),
+                )
+        };
+
+        let meta_row = |k: &'static str, v: String| {
+            row()
+                .gap(px(10.))
+                .child(div().w(px(108.)).child(text(k, 12., p.muted)))
+                .child(mono(v, 12., p.ink).min_w_0().flex_1())
+        };
+
+        let meta_card = card(p)
+            .flex_1()
+            .p(px(12.))
+            .gap(px(6.))
+            .child(strong("Connection Metadata", 12.5, p.ink))
+            .child(meta_row(
+                "Client",
+                ex.client_app.clone().unwrap_or_else(|| "Unknown".into()),
+            ))
+            .child(meta_row(
+                "Content-Type",
+                ex.content_type().unwrap_or("—").into(),
+            ))
+            .child(meta_row(
+                "Upstream",
+                ex.upstream.clone().unwrap_or_else(|| "Direct".into()),
+            ))
+            .child(meta_row(
+                "TLS Inspect",
+                if ex.decrypted {
+                    "Decrypted (MITM)".into()
+                } else {
+                    "Passthrough / Plain".into()
+                },
+            ))
+            .child(meta_row(
+                "Rule Hits",
+                format!("{} mutations", ex.mutations.len()),
+            ))
+            .when_some(ex.error.clone(), |s, err| s.child(meta_row("Error", err)));
+
+        let timing_card = card(p)
+            .flex_1()
+            .p(px(12.))
+            .gap(px(7.))
+            .child(
+                row()
+                    .child(strong("Timing Waterfall", 12.5, p.ink))
+                    .child(spacer())
+                    .child(mono(format_duration(ex.timing.total_ms), 12., p.blue)),
+            )
+            .child(phase_bar("DNS", ex.timing.dns_ms, p.purple))
+            .child(phase_bar("TCP", ex.timing.connect_ms, p.blue))
+            .child(phase_bar("TLS", ex.timing.tls_ms, p.amber))
+            .child(phase_bar("TTFB", ex.timing.ttfb_ms, p.green))
+            .child(phase_bar("Download", ex.timing.download_ms, p.dim));
+
+        let cards_layout = match self.split_layout {
+            SplitLayout::Bottom => row()
+                .gap(px(12.))
+                .items_start()
+                .child(meta_card)
+                .child(timing_card),
+            SplitLayout::Right => col().gap(px(10.)).child(meta_card).child(timing_card),
+        };
+
+        let host_for_bypass = ex.host.clone();
+        let already_bypassed = self.is_host_ssl_bypassed(&ex.host);
+        let is_tls_err = ex
+            .error
+            .as_deref()
+            .is_some_and(|e| e.contains("TLS") || e.contains("SSL Pinning"));
+
+        col()
+            .gap(px(12.))
+            .child(
+                row()
+                    .gap(px(8.))
+                    .child(method_badge(&ex.method, p))
+                    .child(if !ex.completed && ex.status.is_none() {
+                        badge("PENDING", p.blue, p)
+                    } else {
+                        status_badge(ex.status, p)
+                    })
+                    .child(protocol_badge(ex.protocol, p))
+                    .child(mono(ex.url(), 12.5, p.ink).min_w_0().flex_1()),
+            )
+            .when(is_tls_err && !already_bypassed, |s| {
+                let h_btn = host_for_bypass.clone();
+                s.child(
+                    card(p)
+                        .p(px(12.))
+                        .border_color(p.amber.alpha(0.5))
+                        .bg(p.amber.alpha(0.08))
+                        .child(
+                            row()
+                                .gap(px(10.))
+                                .child(icon(Icon::Shield, 18., p.amber))
+                                .child(
+                                    col()
+                                        .flex_1()
+                                        .min_w_0()
+                                        .gap(px(2.))
+                                        .child(strong(
+                                            format!("SSL Pinning / CA Rejection on {}", ex.host),
+                                            12.5,
+                                            p.ink,
+                                        ))
+                                        .child(text(
+                                            "This client rejected JetMan's local leaf certificate. Bypass TLS decryption for this host to let the app connect cleanly.",
+                                            11.5,
+                                            p.dim,
+                                        )),
+                                )
+                                .child(
+                                    action(
+                                        "bypass-ssl-host",
+                                        format!("Bypass SSL ({})", ex.host),
+                                        Some(Icon::Shield),
+                                        true,
+                                        p,
+                                    )
+                                    .on_click(cx.listener(move |app, _, _, cx| {
+                                        app.add_ssl_bypass_host(h_btn.clone(), cx);
+                                    })),
+                                ),
+                        ),
+                )
+            })
+            .child(cards_layout)
+    }
+
+    fn inspect_request(&self, ex: &HttpExchange, p: Palette, cx: &Context<Self>) -> Div {
+        let jwts = extract_jwts(&ex.request_headers);
+        let gql = parse_graphql(ex);
+        let proto = decode_grpc_or_protobuf(ex.request_header("content-type"), &ex.request_body);
+        let query_params = parse_query_params(ex.query.as_deref());
+        let req_cookies = parse_request_cookies(&ex.request_headers);
+        let form_fields = parse_form_body(ex.request_header("content-type"), &ex.request_body);
+
+        let mut stack = col().gap(px(10.));
+        if let Some(ref g) = gql {
+            stack = stack.child(self.graphql_request_card(g, p, cx));
+        }
+        if let Some(ref pb) = proto {
+            stack = stack.child(self.protobuf_card(
+                "pb-req",
+                "Request Protobuf / gRPC Wire Format",
+                pb,
+                p,
+                cx,
+            ));
+        }
+        for (i, jwt) in jwts.iter().enumerate() {
+            stack = stack.child(self.jwt_card(i, jwt, p, cx));
+        }
+        if !query_params.is_empty() {
+            stack = stack.child(kv_table_card(
+                "Query Parameters",
+                "qparam",
+                &query_params,
+                p,
+                cx,
+            ));
+        }
+        if !req_cookies.is_empty() {
+            stack = stack.child(kv_table_card(
+                "Request Cookies",
+                "rcookie",
+                &req_cookies,
+                p,
+                cx,
+            ));
+        }
+        if !form_fields.is_empty() {
+            stack = stack.child(form_fields_card(&form_fields, p, cx));
+        }
+        stack
+            .child(headers_card("Request Headers", &ex.request_headers, p))
+            .child(self.render_body_viewer(
+                "req",
+                "Request Body",
+                &ex.request_body,
+                ex.request_header("content-type"),
+                &ex.path,
+                p,
+                cx,
+            ))
+    }
+
+    fn inspect_response(&self, ex: &HttpExchange, p: Palette, cx: &Context<Self>) -> Div {
+        let set_cookies = parse_set_cookies(&ex.response_headers);
+        let gql = parse_graphql(ex);
+        let proto = decode_grpc_or_protobuf(ex.content_type(), &ex.response_body);
+        let mut stack = col().gap(px(10.));
+        if let Some(ref pb) = proto {
+            stack = stack.child(self.protobuf_card(
+                "pb-res",
+                "Response Protobuf / gRPC Wire Format",
+                pb,
+                p,
+                cx,
+            ));
+        }
+        if let Some(ref g) = gql
+            && (g.response_data.is_some() || g.response_errors.is_some())
+        {
+            stack = stack.child(self.graphql_response_card(g, p, cx));
+        }
+        if !set_cookies.is_empty() {
+            stack = stack.child(set_cookies_card(&set_cookies, p));
+        }
+        stack
+            .child(headers_card("Response Headers", &ex.response_headers, p))
+            .when(ex.response_body.truncated, |s| {
+                s.child(
+                    row()
+                        .px(px(10.))
+                        .py(px(6.))
+                        .gap(px(8.))
+                        .rounded(px(p.radius.row))
+                        .bg(p.blue.alpha(0.10))
+                        .border_1()
+                        .border_color(p.blue.alpha(0.3))
+                        .child(icon(Icon::Info, 14., p.blue))
+                        .child(text(
+                            format!(
+                                "Streamed passthrough: showing first {} preview of {} total (full payload forwarded without buffering).",
+                                format_bytes(ex.response_body.bytes.len()),
+                                format_bytes(ex.response_body.total_len)
+                            ),
+                            11.5,
+                            p.ink,
+                        )),
+                )
+            })
+            .child(self.render_body_viewer(
+                "res",
+                "Response Body",
+                &ex.response_body,
+                ex.content_type(),
+                &ex.path,
+                p,
+                cx,
+            ))
+    }
+
+    fn graphql_request_card(&self, gql: &ParsedGraphQl, p: Palette, cx: &Context<Self>) -> Div {
+        let mut c = card(p)
+            .p(px(10.))
+            .gap(px(8.))
+            .flex_shrink_0()
+            .border_color(p.purple.alpha(0.35))
+            .child(
+                row()
+                    .gap(px(6.))
+                    .flex_wrap()
+                    .child(badge("GraphQL", p.purple, p))
+                    .child(badge(gql.op_kind.label(), p.blue, p))
+                    .when_some(gql.operation_name.clone(), |s, name| {
+                        s.child(strong(name, 12.5, p.ink))
+                    }),
+            )
+            .child(
+                div()
+                    .p(px(8.))
+                    .rounded(px(p.radius.row))
+                    .bg(p.soft)
+                    .child(mono(gql.query.clone(), 11.5, p.ink)),
+            );
+        if let Some(ref vars) = gql.variables {
+            c = c.child(strong("Variables", 11.5, p.muted)).child(
+                div().p(px(8.)).rounded(px(p.radius.row)).bg(p.soft).child(
+                    json_view::render_json_pretty("gql-vars", vars, &self.json_collapsed, p, cx),
+                ),
+            );
+        }
+        c
+    }
+
+    fn graphql_response_card(&self, gql: &ParsedGraphQl, p: Palette, cx: &Context<Self>) -> Div {
+        let mut c = card(p)
+            .p(px(10.))
+            .gap(px(8.))
+            .flex_shrink_0()
+            .border_color(p.purple.alpha(0.35))
+            .child(
+                row()
+                    .gap(px(6.))
+                    .child(badge("GraphQL Response", p.purple, p))
+                    .when_some(gql.operation_name.clone(), |s, name| {
+                        s.child(strong(name, 12.5, p.ink))
+                    })
+                    .when(gql.response_errors.is_some(), |s| {
+                        s.child(badge("HAS ERRORS", p.red, p))
+                    }),
+            );
+        if let Some(ref errs) = gql.response_errors {
+            c = c.child(
+                div()
+                    .p(px(8.))
+                    .rounded(px(p.radius.row))
+                    .bg(p.red.alpha(0.08))
+                    .child(json_view::render_json_pretty(
+                        "gql-errs",
+                        errs,
+                        &self.json_collapsed,
+                        p,
+                        cx,
+                    )),
+            );
+        }
+        if let Some(ref data) = gql.response_data {
+            c = c.child(div().p(px(8.)).rounded(px(p.radius.row)).bg(p.soft).child(
+                json_view::render_json_pretty("gql-data", data, &self.json_collapsed, p, cx),
+            ));
+        }
+        c
+    }
+
+    fn protobuf_card(
+        &self,
+        scope: &'static str,
+        title: &'static str,
+        pb: &DecodedProtobufPayload,
+        p: Palette,
+        cx: &Context<Self>,
+    ) -> Div {
+        let val = pb.as_json_value();
+        card(p)
+            .p(px(10.))
+            .gap(px(8.))
+            .flex_shrink_0()
+            .border_color(p.blue.alpha(0.35))
+            .child(
+                row()
+                    .gap(px(6.))
+                    .flex_wrap()
+                    .child(badge(
+                        if pb.is_grpc_framed {
+                            "gRPC"
+                        } else {
+                            "Protobuf"
+                        },
+                        p.blue,
+                        p,
+                    ))
+                    .child(strong(title, 12., p.ink))
+                    .child(badge("Schema-less Wire Decoder", p.green, p))
+                    .child(badge(format!("{} frame(s)", pb.frames.len()), p.dim, p)),
+            )
+            .child(div().p(px(8.)).rounded(px(p.radius.row)).bg(p.soft).child(
+                json_view::render_json_pretty(scope, &val, &self.json_collapsed, p, cx),
+            ))
+    }
+
+    fn jwt_card(&self, idx: usize, jwt: &DecodedJwt, p: Palette, cx: &Context<Self>) -> Div {
+        let scope = format!("jwt-{idx}");
+        let mut c = card(p)
+            .p(px(10.))
+            .gap(px(8.))
+            .flex_shrink_0()
+            .border_color(p.purple.alpha(0.35))
+            .child(
+                row()
+                    .gap(px(6.))
+                    .flex_wrap()
+                    .child(icon(Icon::Key, 14., p.purple))
+                    .child(strong(format!("JWT Token ({})", jwt.source), 12., p.ink))
+                    .when_some(jwt.algorithm.clone(), |s, alg| {
+                        s.child(badge(alg, p.purple, p))
+                    })
+                    .when_some(jwt.subject.clone(), |s, sub| {
+                        s.child(badge(format!("sub: {sub}"), p.blue, p))
+                    })
+                    .when_some(jwt.issuer.clone(), |s, iss| {
+                        s.child(badge(format!("iss: {iss}"), p.dim, p))
+                    })
+                    .child(spacer())
+                    .when_some(jwt.expiry_label.clone(), |s, lbl| {
+                        s.child(badge(lbl, if jwt.is_expired { p.red } else { p.green }, p))
+                    }),
+            );
+        c = c.child(div().p(px(8.)).rounded(px(p.radius.row)).bg(p.soft).child(
+            json_view::render_json_pretty(&scope, &jwt.payload, &self.json_collapsed, p, cx),
+        ));
+        c
+    }
+
+    #[allow(clippy::too_many_arguments)]
+    pub(super) fn render_body_viewer(
+        &self,
+        scope: &'static str,
+        title: &'static str,
+        body: &BodyData,
+        content_type: Option<&str>,
+        path: &str,
+        p: Palette,
+        cx: &Context<Self>,
+    ) -> Div {
+        let decoded = body.decoded_text();
+        let parsed_json: Option<serde_json::Value> = decoded
+            .as_deref()
+            .and_then(|txt| serde_json::from_str::<serde_json::Value>(txt).ok());
+        let media = inspect_media(content_type, &body.bytes);
+        let save_bytes = body.bytes.clone();
+        let save_name = suggested_body_filename(path, content_type, scope);
+
+        let mode_btn = |mode: BodyMode, label: &'static str| {
+            let active = self.body_mode == mode;
+            p.hit(SharedString::from(format!("bmode-{scope}-{label}")), label)
+                .h(px(22.))
+                .px(px(8.))
+                .rounded(px(p.radius.pill))
+                .when(active, |s| s.bg(p.tint))
+                .when(!active, |s| s.hover(move |s| s.bg(p.hover)))
+                .child(text(label, 11.5, if active { p.blue } else { p.muted }))
+                .on_click(cx.listener(move |app, _, _, cx| {
+                    app.body_mode = mode;
+                    cx.notify();
+                }))
+        };
+
+        let show_fold_controls =
+            parsed_json.is_some() && matches!(self.body_mode, BodyMode::Pretty | BodyMode::Table);
+        let collapse_val = parsed_json.clone();
+
+        let body_content: Div = if body.is_empty() {
+            div()
+                .p(px(10.))
+                .rounded(px(p.radius.row))
+                .bg(p.soft)
+                .child(mono("<empty body>", 11.5, p.muted))
+        } else {
+            match self.body_mode {
+                BodyMode::Pretty => {
+                    if let Some(ref val) = parsed_json {
+                        div().p(px(8.)).rounded(px(p.radius.row)).bg(p.soft).child(
+                            json_view::render_json_pretty(scope, val, &self.json_collapsed, p, cx),
+                        )
+                    } else if let Some(ref info) = media {
+                        let preview_img = match info.kind {
+                            MediaKind::Png => Some(ImageFormat::Png),
+                            MediaKind::Jpeg => Some(ImageFormat::Jpeg),
+                            MediaKind::Gif => Some(ImageFormat::Gif),
+                            MediaKind::Webp => Some(ImageFormat::Webp),
+                            MediaKind::Svg | MediaKind::Pdf => None,
+                        };
+                        col()
+                            .p(px(12.))
+                            .gap(px(10.))
+                            .rounded(px(p.radius.row))
+                            .bg(p.soft)
+                            .child(
+                                row()
+                                    .gap(px(8.))
+                                    .child(badge(info.kind.label(), p.blue, p))
+                                    .child(mono(info.detail.clone(), 11.5, p.ink))
+                                    .child(mono(format_bytes(body.total_len), 11.5, p.muted)),
+                            )
+                            .when_some(preview_img, |s, fmt| {
+                                let image = Arc::new(gpui::Image::from_bytes(fmt, body.bytes.clone()));
+                                s.child(
+                                    div()
+                                        .max_h(px(260.))
+                                        .rounded(px(p.radius.row))
+                                        .overflow_hidden()
+                                        .border_1()
+                                        .border_color(p.line)
+                                        .child(
+                                            img(image)
+                                                .max_w_full()
+                                                .max_h(px(240.))
+                                                .object_fit(ObjectFit::Contain),
+                                        ),
+                                )
+                            })
+                            .when(preview_img.is_none(), |s| {
+                                s.child(text(
+                                    "Click Save in the toolbar above to write this file to disk or open in Preview.",
+                                    11.5,
+                                    p.muted,
+                                ))
+                            })
+                    } else {
+                        let txt = decoded.unwrap_or_else(|| body.hex_preview(1024));
+                        div()
+                            .p(px(8.))
+                            .rounded(px(p.radius.row))
+                            .bg(p.soft)
+                            .child(mono(truncate_display(&txt, 8000), 11.5, p.ink))
+                    }
+                }
+                BodyMode::Table => {
+                    if let Some(ref val) = parsed_json {
+                        json_view::render_json_table(scope, val, &self.json_collapsed, p, cx)
+                    } else {
+                        div()
+                            .p(px(12.))
+                            .rounded(px(p.radius.row))
+                            .bg(p.soft)
+                            .child(text(
+                                "Table mode is available for JSON payloads. Switch to Pretty, Raw, or Hex for non-JSON bodies.",
+                                12.,
+                                p.muted,
+                            ))
+                    }
+                }
+                BodyMode::Raw => {
+                    let txt = decoded.unwrap_or_else(|| body.hex_preview(1024));
+                    div()
+                        .p(px(8.))
+                        .rounded(px(p.radius.row))
+                        .bg(p.soft)
+                        .child(mono(truncate_display(&txt, 8000), 11.5, p.ink))
+                }
+                BodyMode::Hex => div()
+                    .p(px(8.))
+                    .rounded(px(p.radius.row))
+                    .bg(p.soft)
+                    .child(mono(body.hex_preview(2048), 11.5, p.ink)),
+            }
+        };
+
+        card(p)
+            .p(px(10.))
+            .gap(px(8.))
+            .flex_shrink_0()
+            .child(
+                row()
+                    .flex_wrap()
+                    .gap(px(6.))
+                    .child(
+                        row()
+                            .gap(px(6.))
+                            .child(strong(
+                                format!("{title} ({})", format_bytes(body.total_len)),
+                                12.,
+                                p.ink,
+                            ))
+                            .when(parsed_json.is_some(), |s| {
+                                s.child(badge("JSON", p.green, p))
+                            }),
+                    )
+                    .child(spacer())
+                    .child(
+                        row()
+                            .gap(px(3.))
+                            .flex_wrap()
+                            .when(show_fold_controls, |s| {
+                                s.child(
+                                    p.hit(
+                                        SharedString::from(format!("jexp-{scope}")),
+                                        "Expand all",
+                                    )
+                                    .h(px(22.))
+                                    .px(px(6.))
+                                    .rounded(px(p.radius.pill))
+                                    .hover(move |s| s.bg(p.hover))
+                                    .child(text("Expand", 11., p.dim))
+                                    .on_click(cx.listener(|app, _, _, cx| app.expand_all_json(cx))),
+                                )
+                                .child(
+                                    p.hit(
+                                        SharedString::from(format!("jcol-{scope}")),
+                                        "Collapse all",
+                                    )
+                                    .h(px(22.))
+                                    .px(px(6.))
+                                    .rounded(px(p.radius.pill))
+                                    .hover(move |s| s.bg(p.hover))
+                                    .child(text("Collapse", 11., p.dim))
+                                    .on_click(cx.listener(
+                                        move |app, _, _, cx| {
+                                            if let Some(ref v) = collapse_val {
+                                                app.collapse_all_json(v, cx);
+                                            }
+                                        },
+                                    )),
+                                )
+                            })
+                            .child(mode_btn(BodyMode::Pretty, "Pretty"))
+                            .child(mode_btn(BodyMode::Table, "Table"))
+                            .child(mode_btn(BodyMode::Raw, "Raw"))
+                            .child(mode_btn(BodyMode::Hex, "Hex"))
+                            .when(!body.is_empty(), |s| {
+                                s.child(
+                                    p.hit(
+                                        SharedString::from(format!("save-body-{scope}")),
+                                        "Save body to local file",
+                                    )
+                                    .h(px(22.))
+                                    .px(px(7.))
+                                    .gap(px(4.))
+                                    .rounded(px(p.radius.pill))
+                                    .bg(p.soft)
+                                    .hover(move |s| s.bg(p.hover))
+                                    .child(icon(Icon::Export, 11., p.dim))
+                                    .child(text("Save", 11., p.dim))
+                                    .on_click(cx.listener(
+                                        move |app, _, _, cx| {
+                                            app.save_body_to_file_dialog(
+                                                save_bytes.clone(),
+                                                save_name.clone(),
+                                                cx,
+                                            );
+                                        },
+                                    )),
+                                )
+                            }),
+                    ),
+            )
+            .child(body_content)
+    }
+
+    fn inspect_stream(&self, ex: &HttpExchange, p: Palette, cx: &Context<Self>) -> Div {
+        if ex.protocol == ProtocolKind::WebSocket || !ex.ws_frames.is_empty() {
+            let mut list = col().gap(px(6.)).child(
+                row()
+                    .gap(px(8.))
+                    .child(badge(
+                        if ex.decrypted {
+                            "WSS (Decrypted)"
+                        } else {
+                            "WS"
+                        },
+                        p.blue,
+                        p,
+                    ))
+                    .child(badge(format!("{} frames", ex.ws_frames.len()), p.purple, p))
+                    .child(mono(ex.url(), 11.5, p.dim).truncate()),
+            );
+
+            if ex.ws_frames.is_empty() {
+                return list.child(empty_state(
+                    Icon::Bolt,
+                    "WebSocket upgraded (101)",
+                    "Waiting for frames on this socket…",
+                    p,
+                ));
+            }
+
+            for frame in ex.ws_frames.iter().rev().take(120) {
+                let is_out = frame.direction == WsDirection::ClientToServer;
+                let dir_color = if is_out { p.blue } else { p.green };
+                let dir_label = if is_out { "Sent" } else { "Recv" };
+                let dir_icon = if is_out {
+                    Icon::ArrowUp
+                } else {
+                    Icon::ArrowDown
+                };
+                let parsed_frame_json = frame
+                    .payload_text
+                    .as_deref()
+                    .and_then(|t| serde_json::from_str::<serde_json::Value>(t).ok());
+
+                let mut fcard = card(p).p(px(8.)).gap(px(6.)).child(
+                    row()
+                        .gap(px(8.))
+                        .child(
+                            row()
+                                .px(px(6.))
+                                .h(px(18.))
+                                .gap(px(4.))
+                                .rounded(px(4.))
+                                .bg(dir_color.alpha(0.14))
+                                .child(icon(dir_icon, 10., dir_color))
+                                .child(
+                                    mono(dir_label, 10.5, dir_color)
+                                        .font_weight(FontWeight::SEMIBOLD),
+                                ),
+                        )
+                        .child(badge(frame.opcode.label(), p.purple, p))
+                        .child(mono(format!("#{}", frame.index), 11., p.muted))
+                        .child(spacer())
+                        .child(mono(format_bytes(frame.size), 11., p.muted))
+                        .child(mono(format_time_local(frame.timestamp), 11., p.muted)),
+                );
+
+                if let Some(ref val) = parsed_frame_json {
+                    let ws_scope = format!("ws-{}", frame.index);
+                    fcard = fcard.child(div().p(px(6.)).rounded(px(p.radius.sm)).bg(p.soft).child(
+                        json_view::render_json_pretty(&ws_scope, val, &self.json_collapsed, p, cx),
+                    ));
+                } else if let Some(ref txt) = frame.payload_text {
+                    fcard = fcard.child(
+                        div()
+                            .p(px(6.))
+                            .rounded(px(p.radius.sm))
+                            .bg(p.soft)
+                            .child(mono(truncate_display(txt, 2000), 11.5, p.ink)),
+                    );
+                }
+                list = list.child(fcard);
+            }
+            return list;
+        }
+
+        let raw = ex.response_body.decoded_text().unwrap_or_default();
+        if !ex.is_sse() && !ex.is_mcp() {
+            return empty_state(
+                Icon::Bolt,
+                "Not a streaming, WebSocket, or MCP exchange",
+                "JetMan automatically parses WSS/WS frames, text/event-stream (OpenAI / Anthropic / Gemini SSE), and MCP JSON-RPC 2.0 traffic here.",
+                p,
+            );
+        }
+
+        if ex.is_mcp() && !ex.is_sse() {
+            return col()
+                .gap(px(10.))
+                .child(
+                    row()
+                        .gap(px(8.))
+                        .child(badge("MCP / JSON-RPC 2.0", p.purple, p))
+                        .child(mono(ex.path.clone(), 12., p.dim)),
+                )
+                .child(body_card(
+                    "JSON-RPC Request",
+                    &ex.pretty_request_json().unwrap_or_default(),
+                    p,
+                ))
+                .child(body_card(
+                    "JSON-RPC Response",
+                    &ex.pretty_response_json().unwrap_or_default(),
+                    p,
+                ));
+        }
+
+        let summary = parse_sse_stream(&raw);
+        let mut container = col().gap(px(10.)).child(
+            row()
+                .gap(px(8.))
+                .child(badge(
+                    summary
+                        .provider_hint
+                        .clone()
+                        .unwrap_or_else(|| "SSE Stream".into()),
+                    p.purple,
+                    p,
+                ))
+                .child(badge(format!("{} frames", summary.frames.len()), p.blue, p))
+                .when_some(ex.timing.ttfb_ms, |s, t| {
+                    s.child(badge(
+                        format!("TTFT {}", format_duration(Some(t))),
+                        p.green,
+                        p,
+                    ))
+                })
+                .when_some(summary.prompt_tokens, |s, pt| {
+                    s.child(badge(
+                        format!(
+                            "Tokens: {pt} in / {} out",
+                            summary.completion_tokens.unwrap_or(0)
+                        ),
+                        p.amber,
+                        p,
+                    ))
+                }),
+        );
+
+        if !summary.reasoning_text.is_empty() {
+            container = container.child(body_card(
+                "Reasoning / Thinking",
+                &summary.reasoning_text,
+                p,
+            ));
+        }
+        if !summary.assembled_text.is_empty() {
+            container = container.child(body_card(
+                "Assembled Assistant Output",
+                &summary.assembled_text,
+                p,
+            ));
+        }
+        if !summary.tool_calls.is_empty() {
+            let mut tc_card =
+                card(p)
+                    .p(px(10.))
+                    .gap(px(6.))
+                    .child(strong("Tool Calls", 12., p.ink));
+            for tc in &summary.tool_calls {
+                tc_card = tc_card.child(
+                    col()
+                        .p(px(8.))
+                        .rounded(px(p.radius.row))
+                        .bg(p.soft)
+                        .gap(px(4.))
+                        .child(
+                            mono(format!("fn {}()", tc.name), 12., p.purple)
+                                .font_weight(FontWeight::SEMIBOLD),
+                        )
+                        .child(mono(tc.arguments.clone(), 11.5, p.ink)),
+                );
+            }
+            container = container.child(tc_card);
+        }
+        container
+    }
+
+    fn inspect_trace(&self, ex: &HttpExchange, p: Palette) -> Div {
+        if ex.mutations.is_empty() {
+            return empty_state(
+                Icon::Rules,
+                "No rules mutated this exchange",
+                "When Map Local, Map Remote, Rewrite, Header Injection, or Throttle rules modify a request/response, JetMan records the exact Before → After diff here.",
+                p,
+            );
+        }
+        let mut list = col().gap(px(8.));
+        for (i, step) in ex.mutations.iter().enumerate() {
+            list = list.child(
+                card(p)
+                    .p(px(10.))
+                    .gap(px(6.))
+                    .child(
+                        row()
+                            .gap(px(8.))
+                            .child(badge(format!("#{}", i + 1), p.amber, p))
+                            .child(strong(step.rule_name.clone(), 12.5, p.ink))
+                            .child(badge(step.action.clone(), p.blue, p))
+                            .child(spacer())
+                            .child(text(format!("{:?}", step.phase), 11., p.muted)),
+                    )
+                    .child(text(step.summary.clone(), 12., p.dim))
+                    .when_some(step.before.clone(), |s, b| {
+                        s.child(
+                            row()
+                                .p(px(6.))
+                                .rounded(px(p.radius.sm))
+                                .bg(p.red.alpha(0.10))
+                                .child(mono(format!("- {b}"), 11.5, p.red)),
+                        )
+                    })
+                    .when_some(step.after.clone(), |s, a| {
+                        s.child(
+                            row()
+                                .p(px(6.))
+                                .rounded(px(p.radius.sm))
+                                .bg(p.green.alpha(0.10))
+                                .child(mono(format!("+ {a}"), 11.5, p.green)),
+                        )
+                    }),
+            );
+        }
+        list
+    }
+}
+
+pub(super) fn headers_card(title: &str, headers: &[HeaderEntry], p: Palette) -> Div {
+    let mut c = card(p).p(px(10.)).gap(px(4.)).flex_shrink_0().child(strong(
+        format!("{title} ({})", headers.len()),
+        12.,
+        p.ink,
+    ));
+    if headers.is_empty() {
+        c = c.child(text("No headers recorded", 11.5, p.muted));
+    } else {
+        for h in headers {
+            c = c.child(
+                row()
+                    .gap(px(8.))
+                    .py(px(2.))
+                    .border_b_1()
+                    .border_color(p.line.alpha(0.4))
+                    .child(
+                        div()
+                            .w(px(180.))
+                            .flex_shrink_0()
+                            .child(mono(h.name.clone(), 11.5, p.blue).truncate()),
+                    )
+                    .child(mono(h.value.clone(), 11.5, p.ink).min_w_0().flex_1()),
+            );
+        }
+    }
+    c
+}
+
+fn kv_table_card(
+    title: &str,
+    id_prefix: &'static str,
+    entries: &[KeyValue],
+    p: Palette,
+    cx: &Context<JetMan>,
+) -> Div {
+    let mut c = card(p).p(px(10.)).gap(px(4.)).flex_shrink_0().child(strong(
+        format!("{title} ({})", entries.len()),
+        12.,
+        p.ink,
+    ));
+    for (i, kv) in entries.iter().enumerate() {
+        let val_copy = kv.value.clone();
+        let name_copy = kv.name.clone();
+        c = c.child(
+            p.hit(
+                SharedString::from(format!("{id_prefix}-{i}")),
+                format!("Copy {}", kv.name),
+            )
+            .w_full()
+            .gap(px(8.))
+            .py(px(3.))
+            .px(px(4.))
+            .rounded(px(p.radius.sm))
+            .border_b_1()
+            .border_color(p.line.alpha(0.35))
+            .hover(move |s| s.bg(p.hover))
+            .child(
+                div()
+                    .w(px(180.))
+                    .flex_shrink_0()
+                    .child(mono(kv.name.clone(), 11.5, p.purple).truncate()),
+            )
+            .child(mono(kv.value.clone(), 11.5, p.ink).min_w_0().flex_1())
+            .on_click(cx.listener(move |app, _, _, cx| {
+                cx.write_to_clipboard(ClipboardItem::new_string(val_copy.clone()));
+                app.notify_toast(format!("Copied `{name_copy}`"), NoticeKind::Success, cx);
+            })),
+        );
+    }
+    c
+}
+
+fn form_fields_card(fields: &[FormField], p: Palette, cx: &Context<JetMan>) -> Div {
+    let mut c = card(p).p(px(10.)).gap(px(4.)).flex_shrink_0().child(strong(
+        format!("Form Data ({})", fields.len()),
+        12.,
+        p.ink,
+    ));
+    for (i, f) in fields.iter().enumerate() {
+        let val_copy = f.value.clone();
+        let name_copy = f.name.clone();
+        c = c.child(
+            p.hit(
+                SharedString::from(format!("formf-{i}")),
+                format!("Copy {}", f.name),
+            )
+            .w_full()
+            .gap(px(8.))
+            .py(px(3.))
+            .px(px(4.))
+            .rounded(px(p.radius.sm))
+            .border_b_1()
+            .border_color(p.line.alpha(0.35))
+            .hover(move |s| s.bg(p.hover))
+            .child(
+                div()
+                    .w(px(160.))
+                    .flex_shrink_0()
+                    .child(mono(f.name.clone(), 11.5, p.blue).truncate()),
+            )
+            .when_some(f.filename.clone(), |s, fname| {
+                s.child(badge(fname, p.amber, p))
+            })
+            .when_some(f.content_type.clone(), |s, ct| s.child(badge(ct, p.dim, p)))
+            .child(mono(f.value.clone(), 11.5, p.ink).min_w_0().flex_1())
+            .on_click(cx.listener(move |app, _, _, cx| {
+                cx.write_to_clipboard(ClipboardItem::new_string(val_copy.clone()));
+                app.notify_toast(
+                    format!("Copied form field `{name_copy}`"),
+                    NoticeKind::Success,
+                    cx,
+                );
+            })),
+        );
+    }
+    c
+}
+
+fn set_cookies_card(cookies: &[ParsedSetCookie], p: Palette) -> Div {
+    let mut c = card(p).p(px(10.)).gap(px(6.)).flex_shrink_0().child(strong(
+        format!("Set-Cookie ({})", cookies.len()),
+        12.,
+        p.ink,
+    ));
+    for ck in cookies {
+        c = c.child(
+            col()
+                .gap(px(4.))
+                .p(px(8.))
+                .rounded(px(p.radius.row))
+                .bg(p.soft)
+                .child(
+                    row()
+                        .gap(px(6.))
+                        .flex_wrap()
+                        .child(
+                            mono(ck.name.clone(), 11.5, p.blue).font_weight(FontWeight::SEMIBOLD),
+                        )
+                        .child(mono("=", 11.5, p.muted))
+                        .child(
+                            mono(ck.value.clone(), 11.5, p.ink)
+                                .min_w_0()
+                                .flex_1()
+                                .truncate(),
+                        ),
+                )
+                .child(
+                    row()
+                        .gap(px(4.))
+                        .flex_wrap()
+                        .when(ck.http_only, |s| s.child(badge("HttpOnly", p.green, p)))
+                        .when(ck.secure, |s| s.child(badge("Secure", p.green, p)))
+                        .when_some(ck.same_site.clone(), |s, ss| {
+                            s.child(badge(format!("SameSite={ss}"), p.blue, p))
+                        })
+                        .when_some(ck.path.clone(), |s, path| {
+                            s.child(badge(format!("Path={path}"), p.dim, p))
+                        })
+                        .when_some(ck.domain.clone(), |s, dom| {
+                            s.child(badge(format!("Domain={dom}"), p.dim, p))
+                        })
+                        .when_some(ck.max_age.clone(), |s, ma| {
+                            s.child(badge(format!("Max-Age={ma}s"), p.amber, p))
+                        }),
+                ),
+        );
+    }
+    c
+}
+
+fn body_card(title: &str, body: &str, p: Palette) -> Div {
+    card(p)
+        .p(px(10.))
+        .gap(px(6.))
+        .child(strong(title.to_string(), 12., p.ink))
+        .child(
+            div()
+                .p(px(8.))
+                .rounded(px(p.radius.row))
+                .bg(p.soft)
+                .child(mono(truncate_display(body, 6000), 11.5, p.ink)),
+        )
+}
+
+fn truncate_display(s: &str, max_chars: usize) -> String {
+    if s.chars().count() <= max_chars {
+        s.to_string()
+    } else {
+        let cut: String = s.chars().take(max_chars).collect();
+        format!("{cut}\n… [truncated for preview]")
+    }
+}
+
+fn app_glyph(name: &str) -> Icon {
+    let lower = name.to_ascii_lowercase();
+    if lower.contains("ios")
+        || lower.contains("ipad")
+        || lower.contains("android")
+        || lower.contains("lan")
+    {
+        Icon::Wifi
+    } else if lower.contains("curl")
+        || lower.contains("node")
+        || lower.contains("python")
+        || lower.contains("ruby")
+    {
+        Icon::Terminal
+    } else if lower.contains("chrome")
+        || lower.contains("safari")
+        || lower.contains("firefox")
+        || lower.contains("browser")
+    {
+        Icon::Globe
+    } else if lower.contains("agent") || lower.contains("mcp") {
+        Icon::Bolt
+    } else {
+        Icon::Monitor
+    }
+}

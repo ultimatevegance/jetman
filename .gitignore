@@ -1,0 +1,13 @@
+/target
+/dist
+Cargo.lock.bak
+.DS_Store
+*.pem
+*.key
+*.har
+*.jman
+*.chls
+*.dmg
+crash.log
+system_proxy_backup.json
+.env

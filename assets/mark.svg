@@ -1,0 +1,61 @@
+<svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink" width="1024" height="1024" viewBox="0 0 256 256">
+  <title>JetMan</title>
+  <defs>
+    <path id="tile" d="M88 5H168C199 5 214.5 7.5 229 20C244.5 33.5 251 48 251 88V168C251 208 244.5 222.5 229 236C214.5 248.5 199 251 168 251H88C57 251 41.5 248.5 27 236C11.5 222.5 5 208 5 168V88C5 48 11.5 33.5 27 20C41.5 7.5 57 5 88 5Z"/>
+    <linearGradient id="enamel" x1=".12" y1="0" x2=".86" y2="1">
+      <stop stop-color="#173e4c"/>
+      <stop offset=".42" stop-color="#0d2334"/>
+      <stop offset=".8" stop-color="#07111d"/>
+      <stop offset="1" stop-color="#0e1a2b"/>
+    </linearGradient>
+    <radialGradient id="light" cx=".3" cy="-.08" r=".88">
+      <stop stop-color="#7df7d6" stop-opacity=".46"/>
+      <stop offset=".42" stop-color="#22b8cf" stop-opacity=".18"/>
+      <stop offset="1" stop-color="#12688a" stop-opacity="0"/>
+    </radialGradient>
+    <radialGradient id="reflected" cx=".84" cy=".95" r=".6">
+      <stop stop-color="#3b82f6" stop-opacity=".46"/>
+      <stop offset="1" stop-color="#0f2557" stop-opacity="0"/>
+    </radialGradient>
+    <linearGradient id="rim" x2=".4" y2="1">
+      <stop stop-color="#d7fff5" stop-opacity=".9"/>
+      <stop offset=".26" stop-color="#7ce8db" stop-opacity=".2"/>
+      <stop offset=".6" stop-color="#9ad8ff" stop-opacity=".08"/>
+      <stop offset="1" stop-color="#6eb5ff" stop-opacity=".38"/>
+    </linearGradient>
+    <linearGradient id="wing-top" x1=".18" y1=".24" x2=".92" y2=".86">
+      <stop stop-color="#ecfffb"/>
+      <stop offset=".42" stop-color="#ffffff"/>
+      <stop offset="1" stop-color="#9beeff"/>
+    </linearGradient>
+    <linearGradient id="wing-mid" x1=".16" y1=".7" x2=".98" y2=".2">
+      <stop stop-color="#12807a"/>
+      <stop offset=".4" stop-color="#34d399"/>
+      <stop offset="1" stop-color="#c4fff4"/>
+    </linearGradient>
+    <linearGradient id="wing-tail" x1=".14" y1="1" x2=".76" y2=".08">
+      <stop stop-color="#2563eb"/>
+      <stop offset=".45" stop-color="#22d3ee"/>
+      <stop offset="1" stop-color="#6ee7b7"/>
+    </linearGradient>
+    <linearGradient id="beam" x1="0" y1="0" x2="1" y2="1">
+      <stop stop-color="#a7f3d0" stop-opacity=".95"/>
+      <stop offset="1" stop-color="#38bdf8" stop-opacity=".75"/>
+    </linearGradient>
+    <filter id="shadow" x="-.3" y="-.4" width="1.6" height="2">
+      <feGaussianBlur stdDeviation="8"/>
+    </filter>
+  </defs>
+  <use xlink:href="#tile" fill="url(#enamel)"/>
+  <use xlink:href="#tile" fill="url(#light)"/>
+  <use xlink:href="#tile" fill="url(#reflected)" stroke="url(#rim)" stroke-width="2"/>
+  <circle cx="154" cy="144" r="46" fill="none" stroke="url(#beam)" stroke-width="5" opacity=".32"/>
+  <circle cx="154" cy="144" r="30" fill="none" stroke="url(#beam)" stroke-width="2.5" stroke-dasharray="6 6" opacity=".52"/>
+  <path d="M40 112C37 110 37 107 41 106L205 53C211.5 50.8 214.5 54 211 60L143 178C138 187 132 191 121 191H62C58 191 57 188 60.5 186L121 147Z" transform="translate(0 9)" opacity=".5" fill="#020a14" filter="url(#shadow)"/>
+  <path d="M40 112C37 110 37 107 41 106L205 53C208 52 211 52 212 53.7L98 129Q91 134 83 131Z" fill="url(#wing-top)"/>
+  <path d="M83 131Q91 134 98 129L212 53.7 121 147Z" fill="url(#wing-mid)"/>
+  <path d="M212 53.7C213.3 55 213 57 211 60L143 178C138 187 132 191 121 191H62C58 191 57 188 60.5 186L121 147Z" fill="url(#wing-top)"/>
+  <path d="M60.5 186 121 147 143 178C138 187 132 191 121 191H62C58 191 57 188 60.5 186Z" fill="url(#wing-tail)"/>
+  <circle cx="182" cy="176" r="14" fill="#0d2334" stroke="url(#beam)" stroke-width="3.5"/>
+  <circle cx="182" cy="176" r="5" fill="#6ee7b7"/>
+</svg>
