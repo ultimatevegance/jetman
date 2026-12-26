@@ -14,7 +14,7 @@ pub use diff::{
     compare_exchanges, compare_sessions,
 };
 pub use export::{RedactionPolicy, to_curl, to_fetch_js, to_har, to_python_requests};
-pub use filter::FilterQuery;
+pub use filter::{FacetFilter, FilterQuery, StatusFilterBucket};
 pub use import::{ParsedCurl, import_har, parse_curl};
 pub use inspect::{
     DecodedJwt, FormField, KeyValue, ParsedSetCookie, extract_jwts, parse_form_body,

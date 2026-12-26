@@ -37,27 +37,34 @@ pub struct ParsedGraphQl {
     pub response_errors: Option<Value>,
 }
 
-/// Detects and extracts GraphQL operation metadata, query text, variables, and response data/errors.
-pub fn parse_graphql(ex: &HttpExchange) -> Option<ParsedGraphQl> {
-    let req_text = ex.request_body.decoded_text()?;
-    let req_json: Value = serde_json::from_str(&req_text).ok()?;
-    let obj = req_json.as_object()?;
-    let query = obj.get("query")?.as_str()?.trim().to_string();
+/// Validate the request alone so protocol detection can skip response decoding.
+pub(crate) fn graphql_request(path: &str, text: &str) -> Option<Map<String, Value>> {
+    let Value::Object(obj) = serde_json::from_str(text).ok()? else {
+        return None;
+    };
+    let query = obj.get("query")?.as_str()?.trim();
     if query.is_empty() {
         return None;
     }
 
-    let looks_gql = ex.path.to_ascii_lowercase().contains("graphql")
-        || obj.contains_key("operationName")
+    let looks_gql = obj.contains_key("operationName")
         || obj.contains_key("variables")
         || query.starts_with("query")
         || query.starts_with("mutation")
         || query.starts_with("subscription")
-        || query.starts_with('{');
-    if !looks_gql {
-        return None;
-    }
+        || query.starts_with('{')
+        || path
+            .as_bytes()
+            .windows(b"graphql".len())
+            .any(|w| w.eq_ignore_ascii_case(b"graphql"));
+    looks_gql.then_some(obj)
+}
 
+/// Detects and extracts GraphQL operation metadata, query text, variables, and response data/errors.
+pub fn parse_graphql(ex: &HttpExchange) -> Option<ParsedGraphQl> {
+    let req_text = ex.request_body.decoded_text()?;
+    let obj = graphql_request(&ex.path, &req_text)?;
+    let query = obj.get("query")?.as_str()?.trim().to_string();
     let (op_kind, inferred_name) = infer_graphql_op(&query);
     let operation_name = obj
         .get("operationName")

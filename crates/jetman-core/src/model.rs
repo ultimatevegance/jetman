@@ -279,7 +279,27 @@ pub struct HttpExchange {
     pub completed: bool,
 }
 
+pub(crate) fn app_label(app: &str) -> &str {
+    match app.trim() {
+        "" => "Unknown",
+        name => name,
+    }
+}
+
 impl HttpExchange {
+    /// Process-local row identity. Allocate once per request and reuse it for
+    /// every update, including after a proxy listener has been restarted.
+    pub fn allocate_id() -> u64 {
+        use std::sync::atomic::{AtomicU64, Ordering};
+
+        static NEXT_ID: AtomicU64 = AtomicU64::new(1);
+        NEXT_ID.fetch_add(1, Ordering::Relaxed)
+    }
+
+    pub(crate) fn app_label(&self) -> &str {
+        app_label(self.client_app.as_deref().unwrap_or_default())
+    }
+
     pub fn url(&self) -> String {
         let default_port = (self.scheme == "http" && self.port == 80)
             || (self.scheme == "https" && self.port == 443);
@@ -335,22 +355,25 @@ impl HttpExchange {
     }
 
     pub fn is_mcp(&self) -> bool {
-        if self.protocol == ProtocolKind::Mcp {
-            return true;
-        }
-        let path_hint = self.path.contains("/mcp");
-        let header_hint = self.request_header("mcp-session-id").is_some()
-            || self.response_header("mcp-session-id").is_some();
-        let body_hint = self
-            .request_body
-            .decoded_text()
-            .is_some_and(|t| t.contains("\"jsonrpc\"") && t.contains("\"2.0\""));
-        path_hint || header_hint || body_hint
+        self.is_mcp_with(|| self.request_body.decoded_text())
+    }
+
+    pub(crate) fn is_mcp_with<T: AsRef<str>>(&self, request: impl FnOnce() -> Option<T>) -> bool {
+        self.protocol == ProtocolKind::Mcp
+            || self.path.contains("/mcp")
+            || self.request_header("mcp-session-id").is_some()
+            || self.response_header("mcp-session-id").is_some()
+            || request().is_some_and(|text| {
+                let text = text.as_ref();
+                text.contains("\"jsonrpc\"") && text.contains("\"2.0\"")
+            })
     }
 
     pub fn is_graphql(&self) -> bool {
         self.protocol == ProtocolKind::GraphQl
-            || crate::protocol_decoders::parse_graphql(self).is_some()
+            || self.request_body.decoded_text().is_some_and(|text| {
+                crate::protocol_decoders::graphql_request(&self.path, &text).is_some()
+            })
     }
 
     pub fn is_grpc(&self) -> bool {

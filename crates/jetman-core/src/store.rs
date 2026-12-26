@@ -1,4 +1,7 @@
-use crate::{filter::FilterQuery, model::HttpExchange, session::SessionArchive};
+use crate::{
+    FacetFilter, FilterQuery, HttpExchange, SessionArchive, StatusFilterBucket,
+    filter::ProtocolCache, model::app_label,
+};
 use std::{
     cmp::Ordering,
     collections::{BTreeMap, BTreeSet, VecDeque},
@@ -97,6 +100,8 @@ pub struct AppBucket {
 pub struct ExchangeStore {
     capacity: usize,
     items: VecDeque<HttpExchange>,
+    // Kept in item order so all() can still expose the original exchange deque.
+    protocols: VecDeque<ProtocolCache>,
     pinned_hosts: BTreeSet<String>,
     pinned_apps: BTreeSet<String>,
     baseline: Vec<HttpExchange>,
@@ -113,6 +118,7 @@ impl ExchangeStore {
         Self {
             capacity: capacity.max(64),
             items: VecDeque::new(),
+            protocols: VecDeque::new(),
             pinned_hosts: BTreeSet::new(),
             pinned_apps: BTreeSet::new(),
             baseline: Vec::new(),
@@ -120,18 +126,22 @@ impl ExchangeStore {
     }
 
     pub fn upsert(&mut self, exchange: HttpExchange) {
-        if let Some(existing) = self.items.iter_mut().rev().find(|e| e.id == exchange.id) {
-            *existing = exchange;
+        if let Some(index) = self.items.iter().rposition(|e| e.id == exchange.id) {
+            self.items[index] = exchange;
+            self.protocols[index] = ProtocolCache::default();
             return;
         }
         if self.items.len() >= self.capacity {
             self.items.pop_front();
+            self.protocols.pop_front();
         }
         self.items.push_back(exchange);
+        self.protocols.push_back(ProtocolCache::default());
     }
 
     pub fn clear(&mut self) {
         self.items.clear();
+        self.protocols.clear();
     }
 
     pub fn len(&self) -> usize {
@@ -151,16 +161,22 @@ impl ExchangeStore {
     }
 
     pub fn toggle_pin_host(&mut self, host: &str) {
-        if !self.pinned_hosts.remove(host) {
-            self.pinned_hosts.insert(host.to_string());
+        let host = host.to_ascii_lowercase();
+        if !self.pinned_hosts.remove(&host) {
+            self.pinned_hosts.insert(host);
         }
     }
 
     pub fn is_pinned(&self, host: &str) -> bool {
-        self.pinned_hosts.contains(host)
+        if host.bytes().any(|b| b.is_ascii_uppercase()) {
+            self.pinned_hosts.contains(&host.to_ascii_lowercase())
+        } else {
+            self.pinned_hosts.contains(host)
+        }
     }
 
     pub fn toggle_pin_app(&mut self, app: &str) {
+        let app = app_label(app);
         if !self.pinned_apps.remove(app) {
             self.pinned_apps.insert(app.to_string());
         }
@@ -169,11 +185,7 @@ impl ExchangeStore {
     pub fn apps(&self) -> Vec<AppBucket> {
         let mut map: BTreeMap<String, (usize, bool, bool)> = BTreeMap::new();
         for ex in &self.items {
-            let app = ex
-                .client_app
-                .clone()
-                .filter(|s| !s.trim().is_empty())
-                .unwrap_or_else(|| "Unknown".into());
+            let app = ex.app_label().to_owned();
             let entry = map.entry(app).or_insert((0, false, false));
             entry.0 += 1;
             if ex.status.is_some_and(|s| s >= 400) || ex.error.is_some() {
@@ -224,16 +236,16 @@ impl ExchangeStore {
 
     pub fn load_archive(&mut self, archive: SessionArchive, replace: bool) -> usize {
         if replace {
-            self.items.clear();
+            self.clear();
             self.pinned_hosts.clear();
             self.pinned_apps.clear();
             self.baseline.clear();
         }
         for h in archive.pinned_hosts {
-            self.pinned_hosts.insert(h);
+            self.pinned_hosts.insert(h.to_ascii_lowercase());
         }
         for a in archive.pinned_apps {
-            self.pinned_apps.insert(a);
+            self.pinned_apps.insert(app_label(&a).to_owned());
         }
         if !archive.baseline.is_empty() {
             self.baseline = archive.baseline;
@@ -248,7 +260,9 @@ impl ExchangeStore {
     pub fn domains(&self) -> Vec<DomainBucket> {
         let mut map: BTreeMap<String, (usize, bool, bool)> = BTreeMap::new();
         for ex in &self.items {
-            let entry = map.entry(ex.host.clone()).or_insert((0, false, false));
+            let entry = map
+                .entry(ex.host.to_ascii_lowercase())
+                .or_insert((0, false, false));
             entry.0 += 1;
             if ex.status.is_some_and(|s| s >= 400) || ex.error.is_some() {
                 entry.1 = true;
@@ -307,36 +321,60 @@ impl ExchangeStore {
         query: &FilterQuery,
         sort_keys: &[SortSpec],
     ) -> Vec<u64> {
+        self.sorted_matches(
+            app_filter,
+            pinned_only,
+            mutated_only,
+            sort_keys,
+            |ex, protocols| {
+                host_filter.is_none_or(|host| ex.host.eq_ignore_ascii_case(host))
+                    && query.matches_with_facets(ex, None, protocols)
+            },
+        )
+    }
+
+    /// Filters and sorts exchanges using both IDE-style text `FilterQuery` and visual multi-facet chips.
+    pub fn filtered_sorted_ids_with_facets(
+        &self,
+        app_filter: Option<&str>,
+        pinned_only: bool,
+        mutated_only: bool,
+        query: &FilterQuery,
+        facets: &FacetFilter,
+        sort_keys: &[SortSpec],
+    ) -> Vec<u64> {
+        self.sorted_matches(
+            app_filter,
+            pinned_only,
+            mutated_only,
+            sort_keys,
+            |ex, protocols| query.matches_with_facets(ex, Some(facets), protocols),
+        )
+    }
+
+    fn sorted_matches(
+        &self,
+        app_filter: Option<&str>,
+        pinned_only: bool,
+        mutated_only: bool,
+        sort_keys: &[SortSpec],
+        matches: impl Fn(&HttpExchange, &ProtocolCache) -> bool,
+    ) -> Vec<u64> {
+        let app_filter = app_filter.map(app_label);
+        debug_assert_eq!(self.items.len(), self.protocols.len());
         let mut matched: Vec<&HttpExchange> = self
             .items
             .iter()
-            .filter(|ex| {
-                if let Some(host) = host_filter
-                    && ex.host != host
-                {
-                    return false;
-                }
-                if let Some(app) = app_filter {
-                    let ex_app = ex
-                        .client_app
-                        .as_deref()
-                        .filter(|s| !s.trim().is_empty())
-                        .unwrap_or("Unknown");
-                    if ex_app != app {
-                        return false;
-                    }
-                }
-                if pinned_only {
-                    let ex_app = ex.client_app.as_deref().unwrap_or("Unknown");
-                    if !self.pinned_hosts.contains(&ex.host) && !self.pinned_apps.contains(ex_app) {
-                        return false;
-                    }
-                }
-                if mutated_only && !ex.is_mutated() {
-                    return false;
-                }
-                query.matches(ex)
+            .zip(&self.protocols)
+            .filter(|(ex, protocols)| {
+                app_filter.is_none_or(|app| ex.app_label() == app)
+                    && (!pinned_only
+                        || self.is_pinned(&ex.host)
+                        || self.pinned_apps.contains(ex.app_label()))
+                    && (!mutated_only || ex.is_mutated())
+                    && matches(ex, protocols)
             })
+            .map(|(ex, _)| ex)
             .collect();
 
         let fallback = [SortSpec::new(SortColumn::Started, SortOrder::Desc)];
@@ -346,6 +384,12 @@ impl ExchangeStore {
             sort_keys
         };
 
+        // Imported captures often share a timestamp. Apply every requested
+        // column before falling back to IDs in the chosen time direction.
+        let oldest_first = keys
+            .iter()
+            .find(|spec| spec.column == SortColumn::Started)
+            .is_some_and(|spec| spec.order == SortOrder::Asc);
         matched.sort_by(|a, b| {
             for spec in keys {
                 let cmp = compare_by_column(a, b, spec.column);
@@ -357,9 +401,13 @@ impl ExchangeStore {
                     return ordered;
                 }
             }
-            b.started_at
-                .cmp(&a.started_at)
-                .then_with(|| b.id.cmp(&a.id))
+            if oldest_first {
+                a.id.cmp(&b.id)
+            } else {
+                b.started_at
+                    .cmp(&a.started_at)
+                    .then_with(|| b.id.cmp(&a.id))
+            }
         });
 
         matched.into_iter().map(|ex| ex.id).collect()
@@ -367,24 +415,16 @@ impl ExchangeStore {
 }
 
 fn error_severity_rank(ex: &HttpExchange) -> u16 {
-    if ex.error.is_some() || (ex.completed && ex.status.is_none()) {
+    if StatusFilterBucket::Failed.matches(ex) {
         600
     } else {
-        match ex.status {
-            Some(code) if code >= 500 => code,
-            Some(code) if code >= 400 => code,
-            Some(code) => code,
-            None => 100, // in-flight pending
-        }
+        ex.status.unwrap_or(100) // in-flight pending
     }
 }
 
 fn compare_by_column(a: &HttpExchange, b: &HttpExchange, col: SortColumn) -> Ordering {
     match col {
-        SortColumn::Started => a
-            .started_at
-            .cmp(&b.started_at)
-            .then_with(|| a.id.cmp(&b.id)),
+        SortColumn::Started => a.started_at.cmp(&b.started_at),
         SortColumn::Method => a.method.cmp(&b.method),
         SortColumn::Status => a.status.unwrap_or(0).cmp(&b.status.unwrap_or(0)),
         SortColumn::ErrorsFirst => error_severity_rank(a).cmp(&error_severity_rank(b)),
@@ -404,16 +444,9 @@ fn compare_by_column(a: &HttpExchange, b: &HttpExchange, col: SortColumn) -> Ord
             .total_cmp(&b.timing.total_ms.unwrap_or(-1.0)),
         SortColumn::Size => a.response_body.total_len.cmp(&b.response_body.total_len),
         SortColumn::Client => a
-            .client_app
-            .as_deref()
-            .unwrap_or("Unknown")
+            .app_label()
             .to_ascii_lowercase()
-            .cmp(
-                &b.client_app
-                    .as_deref()
-                    .unwrap_or("Unknown")
-                    .to_ascii_lowercase(),
-            ),
+            .cmp(&b.app_label().to_ascii_lowercase()),
     }
 }
 
@@ -455,6 +488,123 @@ mod tests {
             error: None,
             completed: true,
         }
+    }
+
+    #[test]
+    fn protocol_filters_share_lazy_reads_and_only_recheck_changed_exchanges() {
+        use crate::filter::BODY_READS;
+        use flate2::{Compression, write::GzEncoder};
+        use std::io::Write;
+
+        fn assert_send_sync<T: Send + Sync>() {}
+        assert_send_sync::<ExchangeStore>();
+        let mut store = ExchangeStore::default();
+        let mut ex = make_ex(1, 1, 200, 0.0, 0);
+        let mut gzip = GzEncoder::new(Vec::new(), Compression::fast());
+        gzip.write_all(br#"{"query":"{user}","jsonrpc":"2.0"}"#)
+            .unwrap();
+        ex.request_body = BodyData::from_bytes(gzip.finish().unwrap(), Some("gzip".into()));
+        store.upsert(ex.clone());
+        let mut facets = FacetFilter::default();
+        facets.toggle_protocol(ProtocolKind::GraphQl);
+        let query = FilterQuery::parse("proto:mcp");
+        let both = FilterQuery::parse("proto:gql proto:mcp");
+        let search =
+            |s: &ExchangeStore| s.filtered_sorted_ids_multi(None, None, false, false, &both, &[]);
+
+        BODY_READS.set(0);
+        assert_eq!(
+            store.filtered_sorted_ids_multi(None, None, false, false, &FilterQuery::default(), &[]),
+            vec![1]
+        );
+        assert_eq!(BODY_READS.get(), 0);
+        assert_eq!(
+            store.filtered_sorted_ids_with_facets(None, false, false, &query, &facets, &[]),
+            vec![1]
+        );
+        assert_eq!(BODY_READS.get(), 1);
+        store.upsert(make_ex(2, 2, 200, 0.0, 0));
+        assert_eq!(search(&store), vec![1]);
+        assert_eq!(search(&store), vec![1]);
+        assert_eq!(BODY_READS.get(), 2);
+
+        let archive = store.export_archive(2);
+        ex.request_body = BodyData::from_bytes(br#"{"query":"{user}"}"#.to_vec(), None);
+        store.upsert(ex);
+        assert!(search(&store).is_empty());
+        assert!(search(&store).is_empty());
+        assert_eq!(BODY_READS.get(), 3);
+        store.load_archive(archive, true);
+        assert_eq!(search(&store), vec![1]);
+        assert_eq!(BODY_READS.get(), 5);
+    }
+
+    #[test]
+    fn protocol_cache_follows_eviction_and_clear() {
+        let mut store = ExchangeStore::with_capacity(64);
+        let query = FilterQuery::parse("proto:mcp");
+        let search =
+            |s: &ExchangeStore| s.filtered_sorted_ids_multi(None, None, false, false, &query, &[]);
+        for id in 1..=64 {
+            let mut ex = make_ex(id, id as i64, 200, 0.0, 0);
+            if id == 2 {
+                ex.path = "/mcp".into();
+            }
+            store.upsert(ex);
+        }
+        assert_eq!(search(&store), vec![2]);
+        store.upsert(make_ex(65, 65, 200, 0.0, 0));
+        assert_eq!(search(&store), vec![2]);
+        store.clear();
+        store.upsert(make_ex(2, 2, 200, 0.0, 0));
+        assert!(search(&store).is_empty());
+    }
+
+    #[test]
+    fn archive_pins_buckets_and_filters_use_consistent_labels() {
+        let mut store = ExchangeStore::default();
+        let mut a = make_ex(1, 1, 200, 0.0, 0);
+        a.host = "API.Dev".into();
+        a.client_app = Some(" \t".into());
+        let mut b = make_ex(2, 2, 404, 0.0, 0);
+        b.host = "api.dev".into();
+        store.load_archive(
+            SessionArchive::new(
+                vec![a, b],
+                vec!["Api.DEV".into(), "api.dev".into()],
+                vec![" ".into()],
+                vec![],
+            ),
+            true,
+        );
+        assert_eq!(store.get(1).unwrap().host, "API.Dev");
+        assert_eq!(store.export_archive(2).pinned_hosts, ["api.dev"]);
+        assert!(store.is_pinned("API.DEV"));
+        let domains = store.domains();
+        assert_eq!(domains.len(), 1);
+        assert_eq!(domains[0].host, "api.dev");
+        assert_eq!(domains[0].count, 2);
+        assert!(domains[0].pinned && domains[0].has_errors);
+        let apps = store.apps();
+        assert_eq!(apps.len(), 1);
+        assert_eq!(apps[0].app, "Unknown");
+        assert!(apps[0].pinned);
+        let search = |s: &ExchangeStore, app| {
+            s.filtered_sorted_ids_multi(
+                Some("aPi.Dev"),
+                Some(app),
+                true,
+                false,
+                &FilterQuery::parse("unknown"),
+                &[],
+            )
+        };
+        store.toggle_pin_app("Unknown");
+        assert_eq!(search(&store, "  "), vec![2, 1]);
+        store.toggle_pin_host("API.DEV");
+        assert!(search(&store, "Unknown").is_empty());
+        store.toggle_pin_app("\t");
+        assert_eq!(search(&store, "Unknown"), vec![2, 1]);
     }
 
     #[test]
@@ -525,6 +675,74 @@ mod tests {
             ),
             vec![2, 3, 1]
         );
+    }
+
+    #[test]
+    fn facets_intersect_query_app_pins_and_mutations_before_sorting() {
+        use crate::{MutationPhase, MutationStep};
+        let mut store = ExchangeStore::default();
+        let mut facets = FacetFilter::default();
+        for id in 1..=8 {
+            let mut ex = make_ex(id, id as i64, if id == 4 { 404 } else { 200 }, id as f64, 0);
+            ex.client_app = Some(if id == 5 { "browser" } else { "curl" }.into());
+            if id != 6 {
+                store.toggle_pin_host(&ex.host);
+            }
+            if id != 7 {
+                ex.mutations.push(MutationStep {
+                    rule_name: "mock".into(),
+                    action: "replace".into(),
+                    phase: MutationPhase::Response,
+                    summary: String::new(),
+                    before: None,
+                    after: None,
+                });
+            }
+            if id != 8 {
+                facets.toggle_host(&ex.host.to_ascii_uppercase());
+            }
+            store.upsert(ex);
+        }
+        let query = FilterQuery::parse("status:2xx");
+        let sort = [
+            SortSpec::new(SortColumn::Status, SortOrder::Desc),
+            SortSpec::new(SortColumn::Duration, SortOrder::Asc),
+        ];
+        assert_eq!(
+            store.filtered_sorted_ids_with_facets(Some("curl"), true, true, &query, &facets, &sort),
+            vec![1, 2, 3]
+        );
+        assert_eq!(
+            store.filtered_sorted_ids_multi(Some("h8.dev"), None, false, false, &query, &sort),
+            vec![8]
+        );
+    }
+
+    #[test]
+    fn filtered_time_ties_respect_secondary_columns_before_ids() {
+        let mut store = ExchangeStore::default();
+        for (id, status) in [(1, 207), (2, 200), (3, 207), (4, 404)] {
+            store.upsert(make_ex(id, 1, status, 0., 0));
+        }
+        let mut facets = FacetFilter::default();
+        facets.toggle_status(StatusFilterBucket::Ok2xx);
+        let sorted = |keys: &[SortSpec]| {
+            store.filtered_sorted_ids_with_facets(
+                None,
+                false,
+                false,
+                &FilterQuery::default(),
+                &facets,
+                keys,
+            )
+        };
+        let oldest = SortSpec::new(SortColumn::Started, SortOrder::Asc);
+        let newest = SortSpec::new(SortColumn::Started, SortOrder::Desc);
+        let status = SortSpec::new(SortColumn::Status, SortOrder::Asc);
+        assert_eq!(sorted(&[oldest]), [1, 2, 3]);
+        assert_eq!(sorted(&[newest]), [3, 2, 1]);
+        assert_eq!(sorted(&[oldest, status]), [2, 1, 3]);
+        assert_eq!(sorted(&[newest, status]), [2, 3, 1]);
     }
 
     #[test]
