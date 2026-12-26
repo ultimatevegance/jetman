@@ -1,5 +1,5 @@
 use super::*;
-use gpui_kit::base::motion::transition;
+use gpui_kit::base::{TestSupportExt, motion::transition};
 use gpui_kit::component::{input::Input, tooltip::Tooltip};
 
 const EXPANDED_WIDTH: f32 = 204.;
@@ -230,12 +230,17 @@ impl JetMan {
                         .top(px(8.))
                         .occlude()
                         .child(
-                            tool("toggle-sidebar", "Toggle Sidebar (⌘B)", Icon::Collapse, p)
-                                .on_click(cx.listener(|app, _, _, cx| {
-                                    app.prefs.collapsed = !app.prefs.collapsed;
-                                    app.save_prefs();
-                                    cx.notify();
-                                })),
+                            tool(
+                                "toggle-sidebar",
+                                i18n::t("header.sidebar"),
+                                Icon::Collapse,
+                                p,
+                            )
+                            .on_click(cx.listener(|app, _, _, cx| {
+                                app.prefs.collapsed = !app.prefs.collapsed;
+                                app.save_prefs();
+                                cx.notify();
+                            })),
                         ),
                 )
             })
@@ -282,12 +287,20 @@ impl JetMan {
                                 )
                                 .when(!query.is_empty(), |s| {
                                     s.child(
-                                        tool("clear-search", "Clear filter", Icon::X, p)
-                                            .size(px(22.))
-                                            .on_click(cx.listener(|app, _, w, cx| {
+                                        tool(
+                                            "clear-search",
+                                            i18n::t("filter.clear_search"),
+                                            Icon::X,
+                                            p,
+                                        )
+                                        .size(px(22.))
+                                        .on_click(
+                                            cx.listener(|app, _, w, cx| {
                                                 app.search
                                                     .update(cx, |s, cx| s.set_value("", w, cx));
-                                            })),
+                                                app.filters_changed(cx);
+                                            }),
+                                        ),
                                     )
                                 }),
                         )
@@ -297,7 +310,7 @@ impl JetMan {
             .when(!self.pending_breakpoints.is_empty(), |s| {
                 let count = self.pending_breakpoints.len();
                 s.child(
-                    p.hit("bp-indicator", "Open paused Breakpoints")
+                    p.hit("bp-indicator", i18n::t("header.open_paused"))
                         .h(px(28.))
                         .px(px(10.))
                         .gap(px(6.))
@@ -328,9 +341,9 @@ impl JetMan {
                     p.hit(
                         "header-split-toggle",
                         if is_right {
-                            "Switch to Bottom split"
+                            i18n::t("header.to_bottom")
                         } else {
-                            "Switch to Side-by-Side split"
+                            i18n::t("header.to_side")
                         },
                     )
                     .h(px(28.))
@@ -409,24 +422,29 @@ impl JetMan {
                 tool("clear-all", i18n::t("header.clear"), Icon::Trash, p)
                     .bg(p.soft)
                     .on_click(cx.listener(|app, _, _, cx| {
-                        app.store.clear();
-                        app.selected_id = None;
-                        app.rebuild_filter(cx);
-                        app.notify_toast("Cleared captured session", NoticeKind::Info, cx);
+                        app.clear_traffic(cx);
+                        app.notify_toast(i18n::t("header.cleared"), NoticeKind::Info, cx);
                     })),
             )
     }
 
     fn status_bar(&self, p: Palette, cx: &Context<Self>) -> Div {
         let addr = self.proxy_status.addr.to_string();
+        let count = i18n::tf(
+            "status.reqs_count",
+            &[
+                ("shown", &self.filtered_ids.len().to_string()),
+                ("total", &self.store.len().to_string()),
+            ],
+        );
         let addr_copy = addr.clone();
         let ssl_on = self.proxy_status.ssl_decrypt_all;
         let active_rules = self.rules.rules.iter().filter(|r| r.enabled).count();
         let upstream = self
             .proxy_status
             .upstream_proxy
-            .clone()
-            .unwrap_or_else(|| "Direct".into());
+            .as_deref()
+            .unwrap_or_else(|| i18n::t("status.direct"));
 
         row()
             .w_full()
@@ -451,7 +469,7 @@ impl JetMan {
                         7.,
                     ))
                     .child(
-                        p.hit("copy-proxy-addr", "Copy proxy address")
+                        p.hit("copy-proxy-addr", i18n::t("status.copy_addr"))
                             .gap(px(4.))
                             .px(px(5.))
                             .h(px(22.))
@@ -462,7 +480,7 @@ impl JetMan {
                             .on_click(cx.listener(move |app, _, _, cx| {
                                 cx.write_to_clipboard(ClipboardItem::new_string(addr_copy.clone()));
                                 app.notify_toast(
-                                    format!("Copied proxy address {addr_copy}"),
+                                    i18n::tf("status.addr_copied", &[("addr", &addr_copy)]),
                                     NoticeKind::Success,
                                     cx,
                                 );
@@ -470,7 +488,7 @@ impl JetMan {
                     ),
             )
             .child(
-                p.hit("status-ssl", "Toggle HTTPS MITM decryption")
+                p.hit("status-ssl", i18n::t("status.toggle_tls"))
                     .gap(px(5.))
                     .px(px(6.))
                     .h(px(22.))
@@ -493,7 +511,7 @@ impl JetMan {
                     .on_click(cx.listener(|app, _, _, cx| app.toggle_ssl_decrypt(cx))),
             )
             .child(
-                p.hit("status-sysproxy", "Toggle OS System Proxy")
+                p.hit("status-sysproxy", i18n::t("status.toggle_proxy"))
                     .gap(px(5.))
                     .px(px(6.))
                     .h(px(22.))
@@ -526,7 +544,7 @@ impl JetMan {
             .when(self.mcp_status.running, |s| {
                 let port = self.mcp_status.addr.port();
                 s.child(
-                    p.hit("status-mcp", "Local AI MCP Server running")
+                    p.hit("status-mcp", i18n::t("status.mcp_running"))
                         .gap(px(4.))
                         .px(px(6.))
                         .h(px(22.))
@@ -541,40 +559,37 @@ impl JetMan {
                 )
             })
             .child(
-                p.hit(
-                    "status-throttle",
-                    "Cycle Network Conditioning preset (Full Speed / 4G / 3G / 2G / Lossy)",
-                )
-                .gap(px(5.))
-                .px(px(6.))
-                .h(px(22.))
-                .rounded(px(p.radius.sm))
-                .when(self.prefs.network_profile != NetworkProfile::Off, |s| {
-                    s.bg(p.amber.alpha(0.16))
-                })
-                .hover(move |s| s.bg(p.hover))
-                .child(icon(
-                    Icon::Clock,
-                    12.5,
-                    if self.prefs.network_profile != NetworkProfile::Off {
-                        p.amber
-                    } else {
-                        p.muted
-                    },
-                ))
-                .child(text(
-                    i18n::tf(
-                        "status.net",
-                        &[("profile", self.prefs.network_profile.short_label())],
-                    ),
-                    11.5,
-                    if self.prefs.network_profile != NetworkProfile::Off {
-                        p.amber
-                    } else {
-                        p.muted
-                    },
-                ))
-                .on_click(cx.listener(|app, _, _, cx| app.cycle_network_profile(cx))),
+                p.hit("status-throttle", i18n::t("status.cycle_profile"))
+                    .gap(px(5.))
+                    .px(px(6.))
+                    .h(px(22.))
+                    .rounded(px(p.radius.sm))
+                    .when(self.prefs.network_profile != NetworkProfile::Off, |s| {
+                        s.bg(p.amber.alpha(0.16))
+                    })
+                    .hover(move |s| s.bg(p.hover))
+                    .child(icon(
+                        Icon::Clock,
+                        12.5,
+                        if self.prefs.network_profile != NetworkProfile::Off {
+                            p.amber
+                        } else {
+                            p.muted
+                        },
+                    ))
+                    .child(text(
+                        i18n::tf(
+                            "status.net",
+                            &[("profile", profile_label(self.prefs.network_profile))],
+                        ),
+                        11.5,
+                        if self.prefs.network_profile != NetworkProfile::Off {
+                            p.amber
+                        } else {
+                            p.muted
+                        },
+                    ))
+                    .on_click(cx.listener(|app, _, _, cx| app.cycle_network_profile(cx))),
             )
             .child(
                 row()
@@ -585,17 +600,7 @@ impl JetMan {
                     .child(icon(Icon::Network, 13., p.blue))
                     .child(
                         text(
-                            i18n::tf(
-                                "status.upstream",
-                                &[(
-                                    "upstream",
-                                    if upstream == "Direct" {
-                                        i18n::t("status.direct")
-                                    } else {
-                                        &upstream
-                                    },
-                                )],
-                            ),
+                            i18n::tf("status.upstream", &[("upstream", upstream)]),
                             11.5,
                             p.muted,
                         )
@@ -615,17 +620,13 @@ impl JetMan {
                         11.5,
                         if active_rules > 0 { p.amber } else { p.muted },
                     ))
-                    .child(mono(
-                        i18n::tf(
-                            "status.reqs_count",
-                            &[
-                                ("shown", &self.filtered_ids.len().to_string()),
-                                ("total", &self.store.len().to_string()),
-                            ],
-                        ),
-                        11.5,
-                        p.muted,
-                    )),
+                    .child(
+                        mono(count.clone(), 11.5, p.muted)
+                            .id("traffic-count")
+                            .role(Role::Status)
+                            .aria_label(count)
+                            .test_support(),
+                    ),
             )
     }
 
@@ -681,7 +682,7 @@ impl Render for JetMan {
         let side = (EXPANDED_WIDTH + (compact - EXPANDED_WIDTH) * folded).round();
 
         let body = match self.page {
-            Page::Traffic => self.render_traffic(p, cx),
+            Page::Traffic => self.render_traffic(vp_w - side, p, cx),
             Page::Compose => self.render_compose(p, cx),
             Page::Rules => self.render_rules(p, cx),
             Page::Compare => self.render_compare(p, cx),
@@ -720,10 +721,7 @@ impl Render for JetMan {
                 app.save_session_file_dialog(true, cx);
             }))
             .on_action(cx.listener(|app, _: &ClearTraffic, _, cx| {
-                app.store.clear();
-                app.selected_id = None;
-                app.rebuild_filter(cx);
-                cx.notify();
+                app.clear_traffic(cx);
             }))
             .on_action(cx.listener(|app, _: &OpenCompose, w, cx| {
                 app.open_selected_in_compose(w, cx);
@@ -748,7 +746,7 @@ impl Render for JetMan {
                     && (app.rule_editor.take().is_some()
                         || std::mem::take(&mut app.import_open)
                         || std::mem::take(&mut app.breakpoint_open)
-                        || std::mem::take(&mut app.repeat_open))
+                        || app.repeat_request.take().is_some())
                 {
                     cx.stop_propagation();
                     cx.notify();
@@ -781,7 +779,7 @@ impl Render for JetMan {
                         start_height,
                     } => {
                         let dy = f32::from(e.position.y) - start_y;
-                        let max_h = (vp_h - 220.).max(220.);
+                        let max_h = (vp_h - 270.).max(160.);
                         app.inspector_height = (start_height - dy).clamp(160., max_h);
                         cx.notify();
                     }
@@ -790,8 +788,13 @@ impl Render for JetMan {
                         start_width,
                     } => {
                         let dx = f32::from(e.position.x) - start_x;
-                        let max_w = (vp_w - 460.).max(320.);
-                        app.inspector_width = (start_width - dx).clamp(280., max_w);
+                        app.inspector_width = traffic::TrafficLayout::new(
+                            vp_w - side,
+                            app.split_layout,
+                            app.tree_width,
+                            start_width - dx,
+                        )
+                        .inspector;
                         cx.notify();
                     }
                     ActiveDrag::TreeWidth {
@@ -799,7 +802,13 @@ impl Render for JetMan {
                         start_width,
                     } => {
                         let dx = f32::from(e.position.x) - start_x;
-                        app.tree_width = (start_width + dx).clamp(150., 380.);
+                        app.tree_width = traffic::TrafficLayout::new(
+                            vp_w - side,
+                            app.split_layout,
+                            start_width + dx,
+                            app.inspector_width,
+                        )
+                        .tree;
                         cx.notify();
                     }
                     ActiveDrag::ColumnWidth {

@@ -1,4 +1,8 @@
 use super::*;
+use gpui_kit::{
+    base::{Scrollbar, ScrollbarMode, TestSupportExt},
+    component::tooltip::Tooltip,
+};
 use jetman_core::{
     DecodedJwt, DecodedProtobufPayload, FormField, KeyValue, MediaKind, ParsedGraphQl,
     ParsedSetCookie, SortColumn, SortOrder, SortSpec, decode_grpc_or_protobuf, extract_jwts,
@@ -7,11 +11,52 @@ use jetman_core::{
     suggested_body_filename,
 };
 
+const SPLITTER: f32 = 7.;
+const MIN_TABLE: f32 = 252.;
+const MIN_INSPECTOR: f32 = 280.;
+
+/// Render saved widths within the current window without overwriting them on resize.
+#[derive(Clone, Copy, Debug)]
+pub(super) struct TrafficLayout {
+    pub tree: f32,
+    pub workbench: f32,
+    pub inspector: f32,
+}
+
+impl TrafficLayout {
+    pub fn new(width: f32, split: SplitLayout, tree: f32, inspector: f32) -> Self {
+        let min_workbench = match split {
+            SplitLayout::Bottom => 460.,
+            SplitLayout::Right => MIN_TABLE + SPLITTER + MIN_INSPECTOR,
+        };
+        let tree = tree.clamp(150., (width - SPLITTER - min_workbench).clamp(150., 380.));
+        let workbench = width - tree - SPLITTER;
+        let inspector = match split {
+            SplitLayout::Bottom => workbench,
+            SplitLayout::Right => inspector.clamp(
+                MIN_INSPECTOR,
+                (workbench - SPLITTER - MIN_TABLE).max(MIN_INSPECTOR),
+            ),
+        };
+        Self {
+            tree,
+            workbench,
+            inspector,
+        }
+    }
+}
+
 impl JetMan {
-    pub(super) fn render_traffic(&self, p: Palette, cx: &Context<Self>) -> Div {
+    pub(super) fn render_traffic(&self, width: f32, p: Palette, cx: &Context<Self>) -> Div {
+        let layout = TrafficLayout::new(
+            width,
+            self.split_layout,
+            self.tree_width,
+            self.inspector_width,
+        );
         let tree_dragging = matches!(self.active_drag, Some(ActiveDrag::TreeWidth { .. }));
         let tree_splitter = center()
-            .w(px(7.))
+            .w(px(SPLITTER))
             .h_full()
             .flex_shrink_0()
             .cursor_col_resize()
@@ -19,14 +64,14 @@ impl JetMan {
             .when(tree_dragging, |s| s.bg(p.blue.alpha(0.22)))
             .on_mouse_down(
                 MouseButton::Left,
-                cx.listener(|app, e: &MouseDownEvent, _, cx| {
+                cx.listener(move |app, e: &MouseDownEvent, _, cx| {
                     if e.click_count == 2 {
                         app.tree_width = 220.;
                         app.active_drag = None;
                     } else {
                         app.active_drag = Some(ActiveDrag::TreeWidth {
                             start_x: f32::from(e.position.x),
-                            start_width: app.tree_width,
+                            start_width: layout.tree,
                         });
                     }
                     cx.notify();
@@ -44,7 +89,7 @@ impl JetMan {
                 let dragging = matches!(self.active_drag, Some(ActiveDrag::InspectorHeight { .. }));
                 let h_splitter = center()
                     .w_full()
-                    .h(px(7.))
+                    .h(px(SPLITTER))
                     .flex_shrink_0()
                     .cursor_row_resize()
                     .bg(if dragging { p.blue.alpha(0.18) } else { p.soft })
@@ -76,15 +121,15 @@ impl JetMan {
                 col()
                     .flex_1()
                     .min_w_0()
-                    .h_full()
-                    .child(self.traffic_table(p, cx))
+                    .min_h_0()
+                    .child(self.traffic_table(layout.workbench, p, cx))
                     .child(h_splitter)
-                    .child(self.inspector_pane(p, cx))
+                    .child(self.inspector_pane(layout.inspector, p, cx))
             }
             SplitLayout::Right => {
                 let dragging = matches!(self.active_drag, Some(ActiveDrag::InspectorWidth { .. }));
                 let v_splitter = center()
-                    .w(px(7.))
+                    .w(px(SPLITTER))
                     .h_full()
                     .flex_shrink_0()
                     .cursor_col_resize()
@@ -95,14 +140,14 @@ impl JetMan {
                     .hover(move |s| s.bg(p.blue.alpha(0.14)).border_color(p.blue))
                     .on_mouse_down(
                         MouseButton::Left,
-                        cx.listener(|app, e: &MouseDownEvent, _, cx| {
+                        cx.listener(move |app, e: &MouseDownEvent, _, cx| {
                             if e.click_count == 2 {
                                 app.inspector_width = 480.;
                                 app.active_drag = None;
                             } else {
                                 app.active_drag = Some(ActiveDrag::InspectorWidth {
                                     start_x: f32::from(e.position.x),
-                                    start_width: app.inspector_width,
+                                    start_width: layout.inspector,
                                 });
                             }
                             cx.notify();
@@ -118,10 +163,14 @@ impl JetMan {
                     .items_stretch()
                     .flex_1()
                     .min_w_0()
-                    .h_full()
-                    .child(self.traffic_table(p, cx))
+                    .min_h_0()
+                    .child(self.traffic_table(
+                        layout.workbench - layout.inspector - SPLITTER,
+                        p,
+                        cx,
+                    ))
                     .child(v_splitter)
-                    .child(self.inspector_pane(p, cx))
+                    .child(self.inspector_pane(layout.inspector, p, cx))
             }
         };
 
@@ -129,14 +178,26 @@ impl JetMan {
             .flex_1()
             .min_h_0()
             .w_full()
-            .child(self.domain_tree(p, cx))
+            .child(self.domain_tree(layout.tree, p, cx))
             .child(tree_splitter)
-            .child(main_split)
+            .child(
+                col()
+                    .flex_1()
+                    .min_w_0()
+                    .h_full()
+                    .child(self.sort_toolbar(layout.workbench, p, cx))
+                    .when(self.filter_bar_open, |s| {
+                        s.child(self.filter_toolbar(layout.workbench, p, cx))
+                    })
+                    .child(main_split),
+            )
     }
 
-    fn domain_tree(&self, p: Palette, cx: &Context<Self>) -> Div {
+    fn domain_tree(&self, width: f32, p: Palette, cx: &Context<Self>) -> Div {
         let domains = self.store.domains();
         let apps = self.store.apps();
+        let domain_count = domains.len();
+        let app_count = apps.len();
         let mutated_count = self.store.all().iter().filter(|e| e.is_mutated()).count();
         let pinned_count =
             domains.iter().filter(|d| d.pinned).count() + apps.iter().filter(|a| a.pinned).count();
@@ -148,6 +209,7 @@ impl JetMan {
                           active: bool,
                           target: DomainFilter| {
             p.hit(SharedString::from(format!("df-{id}")), label)
+                .aria_selected(active)
                 .h(px(28.))
                 .px(px(8.))
                 .gap(px(7.))
@@ -167,11 +229,16 @@ impl JetMan {
                     s.child(mono(count.to_string(), 11., p.muted))
                 })
                 .on_click(cx.listener(move |app, _, _, cx| {
-                    app.domain_filter = target;
-                    app.selected_host = None;
-                    app.selected_app = None;
-                    app.rebuild_filter(cx);
-                    cx.notify();
+                    app.domain_filter = if app.domain_filter == target {
+                        DomainFilter::All
+                    } else {
+                        target
+                    };
+                    if target == DomainFilter::All {
+                        app.selected_app = None;
+                        app.facet_filter.hosts.clear();
+                    }
+                    app.filters_changed(cx);
                 }))
         };
 
@@ -179,6 +246,7 @@ impl JetMan {
         let mode_pill = |mode: TreeMode, label: &'static str, count: usize| {
             let active = self.tree_mode == mode;
             p.hit(SharedString::from(format!("tmode-{label}")), label)
+                .aria_selected(active)
                 .flex_1()
                 .h(px(24.))
                 .gap(px(4.))
@@ -210,7 +278,8 @@ impl JetMan {
                 for bucket in domains {
                     let host = bucket.host.clone();
                     let host_pin = host.clone();
-                    let selected = self.selected_host.as_deref() == Some(host.as_str());
+                    let selected = self.facet_filter.has_host(&host);
+                    let hint = i18n::tf("filter.host_hint", &[("host", &host)]);
                     tree_list = tree_list.child(
                         row()
                             .h(px(27.))
@@ -220,28 +289,35 @@ impl JetMan {
                             .when(selected, |s| s.bg(p.tint))
                             .when(!selected, |s| s.hover(move |s| s.bg(p.hover)))
                             .child(
-                                p.hit(SharedString::from(format!("pin-host-{host}")), "Pin domain")
-                                    .size(px(18.))
-                                    .justify_center()
-                                    .rounded(px(4.))
-                                    .child(icon(
-                                        Icon::Pin,
-                                        12.,
-                                        if bucket.pinned {
-                                            p.amber
-                                        } else {
-                                            p.muted.alpha(0.45)
-                                        },
-                                    ))
-                                    .on_click(cx.listener(move |app, _, _, cx| {
+                                p.hit(
+                                    SharedString::from(format!("pin-host-{host}")),
+                                    i18n::t("tree.pin_host"),
+                                )
+                                .size(px(18.))
+                                .justify_center()
+                                .rounded(px(4.))
+                                .child(icon(
+                                    Icon::Pin,
+                                    12.,
+                                    if bucket.pinned {
+                                        p.amber
+                                    } else {
+                                        p.muted.alpha(0.45)
+                                    },
+                                ))
+                                .on_click(cx.listener(
+                                    move |app, _, _, cx| {
                                         cx.stop_propagation();
                                         app.store.toggle_pin_host(&host_pin);
                                         app.rebuild_filter(cx);
                                         cx.notify();
-                                    })),
+                                    },
+                                )),
                             )
                             .child(
                                 p.hit(SharedString::from(format!("host-sel-{host}")), host.clone())
+                                    .aria_selected(selected)
+                                    .tooltip(move |w, cx| Tooltip::new(hint.clone()).build(w, cx))
                                     .flex_1()
                                     .min_w_0()
                                     .gap(px(5.))
@@ -258,18 +334,10 @@ impl JetMan {
                                     .when(bucket.has_mutations, |s| s.child(dot(p.amber, 5.)))
                                     .when(bucket.has_errors, |s| s.child(dot(p.red, 5.)))
                                     .child(mono(bucket.count.to_string(), 10.5, p.muted))
-                                    .on_click(cx.listener(move |app, _, _, cx| {
-                                        app.domain_filter = DomainFilter::All;
-                                        app.selected_app = None;
-                                        app.selected_host = if app.selected_host.as_deref()
-                                            == Some(host.as_str())
-                                        {
-                                            None
-                                        } else {
-                                            Some(host.clone())
-                                        };
-                                        app.rebuild_filter(cx);
-                                        cx.notify();
+                                    .on_click(cx.listener(move |app, e: &ClickEvent, _, cx| {
+                                        let mods = e.modifiers();
+                                        let multi = mods.shift || mods.platform || mods.control;
+                                        app.select_tree_host(&host, multi, cx);
                                     })),
                             ),
                     );
@@ -290,31 +358,37 @@ impl JetMan {
                             .when(selected, |s| s.bg(p.tint))
                             .when(!selected, |s| s.hover(move |s| s.bg(p.hover)))
                             .child(
-                                p.hit(SharedString::from(format!("pin-app-{app_name}")), "Pin app")
-                                    .size(px(18.))
-                                    .justify_center()
-                                    .rounded(px(4.))
-                                    .child(icon(
-                                        Icon::Pin,
-                                        12.,
-                                        if bucket.pinned {
-                                            p.amber
-                                        } else {
-                                            p.muted.alpha(0.45)
-                                        },
-                                    ))
-                                    .on_click(cx.listener(move |app, _, _, cx| {
+                                p.hit(
+                                    SharedString::from(format!("pin-app-{app_name}")),
+                                    i18n::t("tree.pin_app"),
+                                )
+                                .size(px(18.))
+                                .justify_center()
+                                .rounded(px(4.))
+                                .child(icon(
+                                    Icon::Pin,
+                                    12.,
+                                    if bucket.pinned {
+                                        p.amber
+                                    } else {
+                                        p.muted.alpha(0.45)
+                                    },
+                                ))
+                                .on_click(cx.listener(
+                                    move |app, _, _, cx| {
                                         cx.stop_propagation();
                                         app.store.toggle_pin_app(&app_pin);
                                         app.rebuild_filter(cx);
                                         cx.notify();
-                                    })),
+                                    },
+                                )),
                             )
                             .child(
                                 p.hit(
                                     SharedString::from(format!("app-sel-{app_name}")),
                                     app_name.clone(),
                                 )
+                                .aria_selected(selected)
                                 .flex_1()
                                 .min_w_0()
                                 .gap(px(5.))
@@ -334,8 +408,6 @@ impl JetMan {
                                 .child(mono(bucket.count.to_string(), 10.5, p.muted))
                                 .on_click(cx.listener(
                                     move |app, _, _, cx| {
-                                        app.domain_filter = DomainFilter::All;
-                                        app.selected_host = None;
                                         app.selected_app = if app.selected_app.as_deref()
                                             == Some(app_name.as_str())
                                         {
@@ -343,8 +415,7 @@ impl JetMan {
                                         } else {
                                             Some(app_name.clone())
                                         };
-                                        app.rebuild_filter(cx);
-                                        cx.notify();
+                                        app.filters_changed(cx);
                                     },
                                 )),
                             ),
@@ -353,10 +424,8 @@ impl JetMan {
             }
         }
 
-        let domain_count = self.store.domains().len();
-        let app_count = self.store.apps().len();
         col()
-            .w(px(self.tree_width))
+            .w(px(width))
             .h_full()
             .flex_shrink_0()
             .p(px(8.))
@@ -370,7 +439,7 @@ impl JetMan {
                         Icon::Globe,
                         self.store.len(),
                         self.domain_filter == DomainFilter::All
-                            && self.selected_host.is_none()
+                            && self.facet_filter.hosts.is_empty()
                             && self.selected_app.is_none(),
                         DomainFilter::All,
                     ))
@@ -430,8 +499,9 @@ impl JetMan {
         let mut btn = p
             .hit(
                 SharedString::from(format!("sort-{label}")),
-                format!("Sort by {label} (Shift+Click for multi-sort)"),
+                format!("{label} ({})", i18n::t("sort.multi_hint")),
             )
+            .aria_selected(active)
             .flex_1()
             .min_w_0()
             .h(px(22.))
@@ -500,7 +570,7 @@ impl JetMan {
         wrapper
     }
 
-    fn sort_toolbar(&self, compact_cols: bool, p: Palette, cx: &Context<Self>) -> Div {
+    fn sort_toolbar(&self, width: f32, p: Palette, cx: &Context<Self>) -> Div {
         let presets: [(SortColumn, &str, &str); 7] = [
             (SortColumn::Started, "time", i18n::t("sort.time")),
             (SortColumn::Duration, "dur", i18n::t("sort.duration")),
@@ -526,7 +596,9 @@ impl JetMan {
                     SharedString::from(format!("qsort-{key_id}")),
                     format!("{label} ({})", i18n::t("sort.multi_hint")),
                 )
+                .aria_selected(active)
                 .h(px(21.))
+                .flex_shrink_0()
                 .px(px(7.))
                 .gap(px(3.))
                 .rounded(px(p.radius.pill))
@@ -535,13 +607,13 @@ impl JetMan {
                 })
                 .when(!active, |s| s.hover(move |s| s.bg(p.hover)))
                 .child(
-                    text(label, 11., if active { p.blue } else { p.muted }).font_weight(
-                        if active {
+                    text(label, 11., if active { p.blue } else { p.muted })
+                        .whitespace_nowrap()
+                        .font_weight(if active {
                             FontWeight::MEDIUM
                         } else {
                             FontWeight::NORMAL
-                        },
-                    ),
+                        }),
                 )
                 .when_some(match_info, |s, (rank, order)| {
                     let caret = match order {
@@ -566,7 +638,7 @@ impl JetMan {
 
         let is_default = self.sort_keys.len() == 1
             && self.sort_keys[0] == SortSpec::new(SortColumn::Started, SortOrder::Desc);
-        let multi_chain = if self.sort_keys.len() > 1 {
+        let multi_chain = if self.sort_keys.len() > 1 && width >= 770. {
             Some(
                 self.sort_keys
                     .iter()
@@ -575,7 +647,18 @@ impl JetMan {
                             SortOrder::Asc => "↑",
                             SortOrder::Desc => "↓",
                         };
-                        format!("{}{arrow}", k.column.label())
+                        let label = presets
+                            .iter()
+                            .find(|(col, ..)| *col == k.column)
+                            .map(|(_, _, label)| *label)
+                            .unwrap_or_else(|| {
+                                i18n::t(match k.column {
+                                    SortColumn::Path => "sort.path",
+                                    SortColumn::Protocol => "sort.proto",
+                                    _ => "sort.status",
+                                })
+                            });
+                        format!("{label}{arrow}")
                     })
                     .collect::<Vec<_>>()
                     .join(" → "),
@@ -583,6 +666,64 @@ impl JetMan {
         } else {
             None
         };
+
+        let active_facets = self.active_filter_count(cx);
+        let filter_toggle = p
+            .hit("toggle-filter-bar", i18n::t("filter.toggle_hint"))
+            .aria_expanded(self.filter_bar_open)
+            // Keep the first selection from wrapping Sort and moving the open menu.
+            .when(active_facets == 0 && width < 770., |s| s.mr(px(19.)))
+            .tooltip(|w, cx| Tooltip::new(i18n::t("filter.toggle_hint")).build(w, cx))
+            .flex_shrink_0()
+            .h(px(22.))
+            .px(px(8.))
+            .gap(px(4.))
+            .rounded(px(p.radius.pill))
+            .when(self.filter_bar_open || active_facets > 0, |s| {
+                s.bg(p.tint).border_1().border_color(p.blue.alpha(0.45))
+            })
+            .when(!self.filter_bar_open && active_facets == 0, |s| {
+                s.bg(p.soft).hover(move |s| s.bg(p.hover))
+            })
+            .child(icon(
+                Icon::Funnel,
+                11.,
+                if self.filter_bar_open || active_facets > 0 {
+                    p.blue
+                } else {
+                    p.muted
+                },
+            ))
+            .child(
+                text(
+                    i18n::t("filter.bar"),
+                    11.,
+                    if self.filter_bar_open || active_facets > 0 {
+                        p.blue
+                    } else {
+                        p.dim
+                    },
+                )
+                .font_weight(FontWeight::MEDIUM),
+            )
+            .when(active_facets > 0, |s| {
+                s.child(
+                    center()
+                        .min_w(px(15.))
+                        .h(px(15.))
+                        .px(px(4.))
+                        .rounded(px(p.radius.pill))
+                        .bg(p.primary)
+                        .child(
+                            mono(active_facets.to_string(), 9.5, p.on_primary)
+                                .font_weight(FontWeight::SEMIBOLD),
+                        ),
+                )
+            })
+            .on_click(cx.listener(|app, _, _, cx| {
+                app.filter_bar_open = !app.filter_bar_open;
+                cx.notify();
+            }));
 
         row()
             .w_full()
@@ -594,19 +735,25 @@ impl JetMan {
             .border_b_1()
             .border_color(p.line)
             .flex_shrink_0()
-            .child(icon(Icon::Funnel, 12., p.muted))
-            .child(text(i18n::t("sort.label"), 11., p.muted))
+            .child(filter_toggle)
+            .child(div().w(px(1.)).h(px(14.)).bg(p.line))
+            .child(
+                text(i18n::t("sort.label"), 11., p.muted)
+                    .whitespace_nowrap()
+                    .flex_shrink_0(),
+            )
             .child(pills)
             .child(spacer())
             .when_some(multi_chain, |s, chain| {
-                s.child(mono(chain, 10.5, p.blue).truncate())
+                s.child(mono(chain, 10.5, p.blue).min_w_0().truncate())
             })
-            .when(self.sort_keys.len() == 1 && !compact_cols, |s| {
-                s.child(mono(i18n::t("sort.multi_hint"), 10.5, p.muted))
+            .when(self.sort_keys.len() == 1 && width >= 770., |s| {
+                s.child(mono(i18n::t("sort.multi_hint"), 10.5, p.muted).truncate())
             })
             .when(!is_default, |s| {
                 s.child(
                     p.hit("qsort-reset", i18n::t("sort.reset"))
+                        .flex_shrink_0()
                         .h(px(20.))
                         .px(px(7.))
                         .rounded(px(p.radius.pill))
@@ -618,10 +765,8 @@ impl JetMan {
             })
     }
 
-    fn traffic_table(&self, p: Palette, cx: &Context<Self>) -> Div {
-        let ids = self.filtered_ids.clone();
+    fn traffic_table(&self, width: f32, p: Palette, cx: &Context<Self>) -> Div {
         let compact_cols = self.split_layout == SplitLayout::Right;
-        let sort_bar = self.sort_toolbar(compact_cols, p, cx);
         let header = row()
             .w_full()
             .h(px(28.))
@@ -700,46 +845,70 @@ impl JetMan {
                 ))
             });
 
-        if ids.is_empty() {
+        let columns = self.scrollable_columns(header, width, p, cx);
+        if self.filtered_ids.is_empty() {
             let empty_title = if self.store.is_empty() {
                 i18n::t("empty.listening_title")
             } else {
                 i18n::t("empty.no_matches_title")
             };
             let addr_str = self.proxy_status.addr.to_string();
-            let empty_detail = i18n::tf("empty.listening_detail", &[("addr", &addr_str)]);
+            let empty_detail = if self.store.is_empty() {
+                i18n::tf("empty.listening_detail", &[("addr", &addr_str)])
+            } else {
+                i18n::t("empty.no_matches_detail").into()
+            };
             return col()
                 .flex_1()
-                .h_full()
-                .min_w(px(280.))
-                .min_h(px(220.))
-                .child(sort_bar)
-                .child(header)
+                .min_w(px(MIN_TABLE))
+                .min_h(px(150.))
+                .overflow_hidden()
+                .child(columns)
                 .child(
-                    col()
-                        .flex_1()
-                        .min_h_0()
-                        .px(px(24.))
-                        .py(px(20.))
+                    scroll("traffic-empty")
+                        .px(px(12.))
+                        .py(px(10.))
                         .items_center()
-                        .justify_center()
-                        .gap(px(14.))
+                        .gap(px(9.))
+                        .child(spacer())
                         .child(
                             col()
                                 .items_center()
+                                .flex_shrink_0()
                                 .gap(px(6.))
-                                .child(icon(Icon::Traffic, 30., p.blue).mb(px(2.)))
-                                .child(strong(empty_title, 15., p.ink))
+                                .when(self.store.is_empty(), |s| {
+                                    s.child(icon(Icon::Traffic, 24., p.blue))
+                                })
+                                .child(strong(empty_title, 14., p.ink).text_center())
                                 .child(
                                     text(empty_detail, 12.5, p.muted)
                                         .max_w(px(480.))
                                         .text_center(),
                                 ),
                         )
+                        .when(!self.store.is_empty(), |s| {
+                            s.child(
+                                action(
+                                    "empty-reset-filters",
+                                    i18n::t("filter.clear"),
+                                    Some(Icon::X),
+                                    true,
+                                    p,
+                                )
+                                .on_click(cx.listener(
+                                    |app, _, w, cx| {
+                                        app.clear_all_filters(w, cx);
+                                    },
+                                )),
+                            )
+                        })
                         .when(self.store.is_empty(), |s| {
                             s.child(
                                 row()
                                     .gap(px(10.))
+                                    .flex_wrap()
+                                    .justify_center()
+                                    .flex_shrink_0()
                                     .child(
                                         action(
                                             "empty-copy-env",
@@ -769,10 +938,16 @@ impl JetMan {
                                         ),
                                     ),
                             )
-                        }),
+                        })
+                        .child(spacer()),
                 );
         }
 
+        columns
+    }
+
+    fn scrollable_columns(&self, header: Div, width: f32, p: Palette, cx: &Context<Self>) -> Div {
+        let ids = self.filtered_ids.clone();
         let view = cx.entity();
         let count = ids.len();
         let list = uniform_list("traffic-rows", count, move |range, _, cx| {
@@ -781,7 +956,7 @@ impl JetMan {
                 range
                     .map(|idx| {
                         let id = ids[idx];
-                        app.render_traffic_row(id, idx, p, cx)
+                        app.render_traffic_row(id, idx, p, cx).test_support()
                     })
                     .collect()
             })
@@ -791,19 +966,70 @@ impl JetMan {
         .flex_1()
         .min_h_0();
 
+        // The header remains scrollable even when there are no rows. Keep
+        // empty-state messages and buttons outside the horizontal viewport.
+        let cw = self.col_widths;
+        let min_width = cw.started
+            + cw.method
+            + cw.status
+            + cw.host
+            + cw.duration
+            + 16.
+            + 5. * 4.
+            + 120.
+            + if self.split_layout == SplitLayout::Right {
+                0.
+            } else {
+                cw.proto + cw.size + 2. * 4.
+            };
+        // GPUI's overlay scrollbar intercepts mouse clicks across the track,
+        // including while hidden. Reserve its hit area below the last row.
+        let gutter = if width < min_width {
+            Scrollbar::width()
+        } else {
+            px(0.)
+        };
         col()
-            .flex_1()
-            .h_full()
-            .min_w(px(280.))
-            .min_h(px(140.))
-            .child(sort_bar)
-            .child(header)
-            .child(list)
+            .when_else(
+                count == 0,
+                |s| s.h(px(28.) + gutter).flex_shrink_0(),
+                |s| s.flex_1().min_h(px(100.)),
+            )
+            .relative()
+            .min_w(px(MIN_TABLE))
+            .overflow_hidden()
+            .child(
+                col()
+                    .id("traffic-columns")
+                    .role(Role::Table)
+                    .aria_label(i18n::t("nav.traffic"))
+                    .flex_1()
+                    .min_h_0()
+                    .overflow_x_scroll()
+                    .track_scroll(&self.traffic_columns)
+                    .child(
+                        col()
+                            .flex_1()
+                            .min_h_0()
+                            .min_w(px(min_width))
+                            .pb(gutter)
+                            .child(header)
+                            .when(count > 0, |s| s.child(list)),
+                    ),
+            )
+            .child(Scrollbar::horizontal(&self.traffic_columns).mode(ScrollbarMode::Hover))
     }
 
-    fn render_traffic_row(&self, id: u64, idx: usize, p: Palette, cx: &Context<Self>) -> Div {
+    fn render_traffic_row(
+        &self,
+        id: u64,
+        idx: usize,
+        p: Palette,
+        cx: &Context<Self>,
+    ) -> Stateful<Div> {
+        let container = row().id(("traffic-row", id)).h(px(28.));
         let Some(ex) = self.store.get(id) else {
-            return div().h(px(28.));
+            return container;
         };
         let cw = self.col_widths;
         let compact_cols = self.split_layout == SplitLayout::Right;
@@ -817,9 +1043,19 @@ impl JetMan {
             rgba(0)
         };
 
-        row()
+        let status = exchange_status_label(ex);
+        container
+            .role(Role::Row)
+            .aria_selected(selected)
+            .aria_label(format!(
+                "{} {}{} · {} · {}",
+                ex.method,
+                ex.host,
+                ex.path,
+                status,
+                ex.protocol.label()
+            ))
             .w_full()
-            .h(px(28.))
             .px(px(8.))
             .gap(px(4.))
             .bg(bg)
@@ -865,10 +1101,10 @@ impl JetMan {
                     .px(px(4.))
                     .flex_shrink_0()
                     .overflow_hidden()
-                    .child(if !ex.completed && ex.status.is_none() {
-                        badge("…", p.blue, p)
-                    } else {
-                        status_badge(ex.status, p)
+                    .child(status_badge(ex, true, p))
+                    .id(("traffic-status", id))
+                    .when(StatusFilterBucket::Failed.matches(ex), |s| {
+                        s.tooltip(move |w, cx| Tooltip::new(status.clone()).build(w, cx))
                     }),
             )
             .child(
@@ -924,17 +1160,19 @@ impl JetMan {
             })
     }
 
-    fn inspector_shell(&self, p: Palette) -> Div {
+    fn inspector_shell(&self, width: f32, p: Palette) -> Div {
         match self.split_layout {
             SplitLayout::Bottom => col()
                 .w_full()
                 .h(px(self.inspector_height))
-                .flex_shrink_0()
+                .min_h(px(160.))
+                .overflow_hidden()
                 .bg(p.card),
             SplitLayout::Right => col()
-                .w(px(self.inspector_width))
+                .w(px(width))
                 .h_full()
                 .flex_shrink_0()
+                .overflow_hidden()
                 .bg(p.card),
         }
     }
@@ -965,10 +1203,10 @@ impl JetMan {
             }))
     }
 
-    fn inspector_pane(&self, p: Palette, cx: &Context<Self>) -> Div {
+    fn inspector_pane(&self, width: f32, p: Palette, cx: &Context<Self>) -> Div {
         let Some(ex) = self.selected_id.and_then(|id| self.store.get(id)) else {
             return self
-                .inspector_shell(p)
+                .inspector_shell(width, p)
                 .child(
                     row()
                         .h(px(34.))
@@ -1000,7 +1238,7 @@ impl JetMan {
         } else {
             None
         };
-        let compact_tabs = self.split_layout == SplitLayout::Right;
+        let compact_tabs = width < 820.;
         let tabs = [
             (
                 InspectorTab::Overview,
@@ -1017,7 +1255,7 @@ impl JetMan {
             (
                 InspectorTab::Trace,
                 i18n::t("inspector.trace"),
-                (!ex.mutations.is_empty()).then_some("HIT"),
+                (!ex.mutations.is_empty()).then(|| i18n::t("inspector.hit")),
             ),
         ];
 
@@ -1026,6 +1264,7 @@ impl JetMan {
             let active = self.inspector_tab == tab;
             tab_strip = tab_strip.child(
                 p.hit(SharedString::from(format!("itab-{label}")), label)
+                    .aria_selected(active)
                     .h(px(25.))
                     .px(px(8.))
                     .gap(px(4.))
@@ -1062,15 +1301,21 @@ impl JetMan {
         let actions_strip = row()
             .gap(px(4.))
             .flex_shrink_0()
+            .when(compact_tabs, |s| s.w_full().flex_wrap().justify_end())
             .child(
-                tool("inspect-repeat", "Repeat Request (⌘R)", Icon::Refresh, p)
-                    .size(px(25.))
-                    .on_click(cx.listener(|app, _, _, cx| app.repeat_selected(cx))),
+                tool(
+                    "inspect-repeat",
+                    i18n::t("inspector.repeat"),
+                    Icon::Refresh,
+                    p,
+                )
+                .size(px(25.))
+                .on_click(cx.listener(|app, _, _, cx| app.repeat_selected(cx))),
             )
             .child(
                 tool(
                     "inspect-repeat-adv",
-                    "Repeat Advanced — Concurrent Stress Replay (⌘⇧L)",
+                    i18n::t("inspector.repeat_advanced"),
                     Icon::Bolt,
                     p,
                 )
@@ -1080,7 +1325,7 @@ impl JetMan {
             .child(
                 tool(
                     "inspect-mock-local",
-                    "Create Map Local Mock from this response",
+                    i18n::t("inspector.mock_local"),
                     Icon::Code,
                     p,
                 )
@@ -1090,7 +1335,7 @@ impl JetMan {
             .child(
                 tool(
                     "inspect-add-bp",
-                    "Add live Breakpoint on this endpoint",
+                    i18n::t("inspector.add_bp"),
                     Icon::Pause,
                     p,
                 )
@@ -1110,12 +1355,17 @@ impl JetMan {
                 .on_click(cx.listener(|app, _, w, cx| app.open_selected_in_compose(w, cx))),
             )
             .child(
-                tool("inspect-curl", "Copy cURL", Icon::Copy, p)
-                    .size(px(25.))
-                    .on_click(cx.listener(|app, _, _, cx| app.copy_selected_curl(cx))),
+                tool(
+                    "inspect-curl",
+                    i18n::t("inspector.copy_curl"),
+                    Icon::Copy,
+                    p,
+                )
+                .size(px(25.))
+                .on_click(cx.listener(|app, _, _, cx| app.copy_selected_curl(cx))),
             )
             .child(
-                p.hit("inspect-fetch", "Copy as JS fetch()")
+                p.hit("inspect-fetch", i18n::t("inspector.copy_fetch"))
                     .h(px(24.))
                     .px(px(6.))
                     .rounded(px(p.radius.pill))
@@ -1124,7 +1374,7 @@ impl JetMan {
                     .on_click(cx.listener(|app, _, _, cx| app.copy_selected_fetch(cx))),
             )
             .child(
-                p.hit("inspect-py", "Copy as Python requests")
+                p.hit("inspect-py", i18n::t("inspector.copy_python"))
                     .h(px(24.))
                     .px(px(6.))
                     .rounded(px(p.radius.pill))
@@ -1133,9 +1383,14 @@ impl JetMan {
                     .on_click(cx.listener(|app, _, _, cx| app.copy_selected_python(cx))),
             )
             .child(
-                tool("inspect-har", "Copy Session HAR 1.2", Icon::Export, p)
-                    .size(px(25.))
-                    .on_click(cx.listener(|app, _, _, cx| app.copy_session_har(cx))),
+                tool(
+                    "inspect-har",
+                    i18n::t("inspector.copy_har"),
+                    Icon::Export,
+                    p,
+                )
+                .size(px(25.))
+                .on_click(cx.listener(|app, _, _, cx| app.copy_session_har(cx))),
             )
             .child(self.layout_toggle_button(p, cx));
 
@@ -1149,7 +1404,7 @@ impl JetMan {
                 .bg(p.soft)
                 .flex_shrink_0()
                 .child(tab_strip)
-                .child(row().child(spacer()).child(actions_strip))
+                .child(actions_strip)
         } else {
             row()
                 .min_h(px(36.))
@@ -1166,14 +1421,14 @@ impl JetMan {
         };
 
         let content = match self.inspector_tab {
-            InspectorTab::Overview => self.inspect_overview(ex, p, cx),
+            InspectorTab::Overview => self.inspect_overview(ex, width, p, cx),
             InspectorTab::Request => self.inspect_request(ex, p, cx),
             InspectorTab::Response => self.inspect_response(ex, p, cx),
             InspectorTab::Stream => self.inspect_stream(ex, p, cx),
             InspectorTab::Trace => self.inspect_trace(ex, p),
         };
 
-        self.inspector_shell(p).child(tab_bar).child(
+        self.inspector_shell(width, p).child(tab_bar).child(
             scroll("inspector-body")
                 .p(px(12.))
                 .gap(px(12.))
@@ -1181,7 +1436,13 @@ impl JetMan {
         )
     }
 
-    fn inspect_overview(&self, ex: &HttpExchange, p: Palette, cx: &Context<Self>) -> Div {
+    fn inspect_overview(
+        &self,
+        ex: &HttpExchange,
+        width: f32,
+        p: Palette,
+        cx: &Context<Self>,
+    ) -> Div {
         let total = ex.timing.total_ms.unwrap_or(1.0).max(1.0);
         let phase_bar = |label: &'static str, ms: Option<f64>, color: Rgba| {
             let val = ms.unwrap_or(0.0);
@@ -1275,15 +1536,20 @@ impl JetMan {
             .child(phase_bar("TCP", ex.timing.connect_ms, p.blue))
             .child(phase_bar("TLS", ex.timing.tls_ms, p.amber))
             .child(phase_bar("TTFB", ex.timing.ttfb_ms, p.green))
-            .child(phase_bar("Download", ex.timing.download_ms, p.dim));
+            .child(phase_bar(
+                i18n::t("inspector.download"),
+                ex.timing.download_ms,
+                p.dim,
+            ));
 
-        let cards_layout = match self.split_layout {
-            SplitLayout::Bottom => row()
+        let cards_layout = if width >= 630. {
+            row()
                 .gap(px(12.))
                 .items_start()
                 .child(meta_card)
-                .child(timing_card),
-            SplitLayout::Right => col().gap(px(10.)).child(meta_card).child(timing_card),
+                .child(timing_card)
+        } else {
+            col().gap(px(10.)).child(meta_card).child(timing_card)
         };
 
         let host_for_bypass = ex.host.clone();
@@ -1298,14 +1564,15 @@ impl JetMan {
             .child(
                 row()
                     .gap(px(8.))
+                    .when(width < 420., |s| s.flex_wrap())
                     .child(method_badge(&ex.method, p))
-                    .child(if !ex.completed && ex.status.is_none() {
-                        badge("PENDING", p.blue, p)
-                    } else {
-                        status_badge(ex.status, p)
-                    })
+                    .child(status_badge(ex, false, p))
                     .child(protocol_badge(ex.protocol, p))
-                    .child(mono(ex.url(), 12.5, p.ink).min_w_0().flex_1()),
+                    .child(mono(ex.url(), 12.5, p.ink).min_w_0().when_else(
+                        width < 420.,
+                        |s| s.w_full(),
+                        |s| s.flex_1(),
+                    )),
             )
             .when(is_tls_err && !already_bypassed, |s| {
                 let h_btn = host_for_bypass.clone();
@@ -2296,5 +2563,25 @@ fn app_glyph(name: &str) -> Icon {
         Icon::Bolt
     } else {
         Icon::Monitor
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::{MIN_INSPECTOR, MIN_TABLE, SPLITTER, SplitLayout, TrafficLayout};
+
+    #[test]
+    fn saved_pane_sizes_fit_the_minimum_window_in_both_layouts() {
+        let width = 900. - 204.; // Minimum window with the sidebar expanded.
+        let bottom = TrafficLayout::new(width, SplitLayout::Bottom, 380., 760.);
+        assert!(bottom.workbench >= 460.);
+        assert_eq!(bottom.inspector, bottom.workbench);
+        let side = TrafficLayout::new(width, SplitLayout::Right, 380., 760.);
+        assert!(side.tree >= 150.);
+        assert!(side.inspector >= MIN_INSPECTOR);
+        assert!(side.workbench - side.inspector - SPLITTER >= MIN_TABLE);
+        assert_eq!(side.tree + SPLITTER + side.workbench, width);
+        let wide = TrafficLayout::new(1650., SplitLayout::Right, 380., 760.);
+        assert_eq!((wide.tree, wide.inspector), (380., 760.));
     }
 }

@@ -42,7 +42,7 @@ impl JetMan {
                                 .gap(px(8.))
                                 .flex_wrap()
                                 .child(strong(i18n::t("compose.latest_response"), 13., p.ink))
-                                .child(status_badge(ex.status, p))
+                                .child(status_badge(ex, false, p))
                                 .child(mono(format_duration(ex.timing.total_ms), 11.5, p.blue))
                                 .child(mono(
                                     format_bytes(ex.response_body.total_len),
@@ -71,8 +71,18 @@ impl JetMan {
                                     .h(px(24.))
                                     .px(px(9.))
                                     .on_click(cx.listener(
-                                        move |app, _, _, cx| {
+                                        move |app, _, w, cx| {
+                                            if !app.filtered_ids.contains(&ex_id) {
+                                                app.clear_all_filters(w, cx);
+                                            }
+                                            if let Some(row) =
+                                                app.filtered_ids.iter().position(|&id| id == ex_id)
+                                            {
+                                                app.traffic_scroll
+                                                    .scroll_to_item(row, ScrollStrategy::Nearest);
+                                            }
                                             app.selected_id = Some(ex_id);
+                                            app.json_collapsed.clear();
                                             app.inspector_tab = InspectorTab::Response;
                                             app.page = Page::Traffic;
                                             cx.notify();

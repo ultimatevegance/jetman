@@ -1,6 +1,7 @@
 mod breakpoint;
 mod compare;
 mod compose;
+mod filters;
 mod focus;
 pub(crate) mod i18n;
 pub(crate) mod icons;
@@ -16,6 +17,7 @@ pub(crate) mod theme;
 mod traffic;
 
 use crate::{
+    capture::{append_har, merge_session},
     config::{
         Appearance, DesignTheme, Preferences, load_or_init_rules, rules_file_path, save_rules,
         session_file_path,
@@ -29,9 +31,9 @@ use gpui_kit::component::{
 };
 use icons::Icon;
 use jetman_core::{
-    BodyData, ExchangeStore, FilterQuery, HeaderEntry, HttpExchange, MutationPhase, MutationStep,
-    ProtocolKind, RedactionPolicy, SessionArchive, SortColumn, SortOrder, SortSpec, WsDirection,
-    import_har, parse_curl, to_curl, to_fetch_js, to_har, to_python_requests,
+    BodyData, ExchangeStore, FacetFilter, FilterQuery, HeaderEntry, HttpExchange, MutationPhase,
+    MutationStep, ProtocolKind, RedactionPolicy, SessionArchive, SortColumn, SortOrder, SortSpec,
+    StatusFilterBucket, WsDirection, parse_curl, to_curl, to_fetch_js, to_har, to_python_requests,
 };
 use jetman_os::{
     DetectedProxy, ShellKind, SystemProxyManager, detect_lan_ipv4, detect_local_proxies,
@@ -270,8 +272,10 @@ pub struct JetMan {
     pub selected_id: Option<u64>,
     pub domain_filter: DomainFilter,
     pub tree_mode: TreeMode,
-    pub selected_host: Option<String>,
     pub selected_app: Option<String>,
+    pub facet_filter: FacetFilter,
+    pub filter_bar_open: bool,
+    host_search: Entity<InputState>,
     pub sort_keys: Vec<SortSpec>,
     pub inspector_tab: InspectorTab,
     pub body_mode: BodyMode,
@@ -294,6 +298,7 @@ pub struct JetMan {
     pub page: Page,
     pub focus: FocusHandle,
     pub traffic_scroll: UniformListScrollHandle,
+    traffic_columns: ScrollHandle,
     pub search: Entity<InputState>,
     // Compose state
     pub compose_method: String,
@@ -309,7 +314,8 @@ pub struct JetMan {
     pub import_open: bool,
     pub import_input: Entity<TextareaState>,
     // Repeat Advanced modal state
-    pub repeat_open: bool,
+    // The repeat dialog must keep the original target while live filters change.
+    repeat_request: Option<ComposeRequest>,
     pub repeat_iter_input: Entity<InputState>,
     pub repeat_conc_input: Entity<InputState>,
     pub repeat_delay_input: Entity<InputState>,
@@ -330,7 +336,39 @@ pub struct JetMan {
     pub compare_selected_idx: Option<usize>,
     // Toast notice
     pub notice: Option<Notice>,
-    sample_seq: u64,
+    demo_breakpoint_seq: u64,
+}
+
+fn profile_label(profile: NetworkProfile) -> &'static str {
+    i18n::t(match profile {
+        NetworkProfile::Off => "network.full",
+        NetworkProfile::Wifi => "network.wifi",
+        NetworkProfile::Lte4g => "network.lte",
+        NetworkProfile::Fast3g => "network.fast",
+        NetworkProfile::Slow3g => "network.slow",
+        NetworkProfile::Edge2g => "network.edge",
+        NetworkProfile::Lossy3g => "network.lossy",
+    })
+}
+
+fn profile_description(profile: NetworkProfile) -> String {
+    let speed = match profile {
+        NetworkProfile::Off => return i18n::t("network.full_detail").into(),
+        NetworkProfile::Wifi => "30 Mbps",
+        NetworkProfile::Lte4g => "12 Mbps",
+        NetworkProfile::Fast3g => "1.6 Mbps",
+        NetworkProfile::Slow3g => "400 Kbps",
+        NetworkProfile::Edge2g => "240 Kbps",
+        NetworkProfile::Lossy3g => "300 Kbps",
+    };
+    i18n::tf(
+        "network.detail",
+        &[
+            ("profile", profile_label(profile)),
+            ("speed", speed),
+            ("latency", &profile.config().latency_ms.to_string()),
+        ],
+    )
 }
 
 impl JetMan {
@@ -348,6 +386,14 @@ impl JetMan {
 
         let search =
             cx.new(|cx| InputState::new(w, cx).placeholder(i18n::t("header.search_placeholder")));
+        let host_search =
+            cx.new(|cx| InputState::new(w, cx).placeholder(i18n::t("filter.search_hosts")));
+        cx.subscribe(&host_search, |_, _, event: &InputEvent, cx| {
+            if matches!(event, InputEvent::Change) {
+                cx.notify();
+            }
+        })
+        .detach();
         let compose_url = cx.new(|cx| {
             let mut s = InputState::new(w, cx).placeholder("https://httpbin.org/anything");
             s.set_value("https://httpbin.org/anything", w, cx);
@@ -433,8 +479,7 @@ impl JetMan {
 
         cx.subscribe(&search, |app, _, event: &InputEvent, cx| {
             if matches!(event, InputEvent::Change) {
-                app.rebuild_filter(cx);
-                cx.notify();
+                app.filters_changed(cx);
             }
         })
         .detach();
@@ -473,7 +518,7 @@ impl JetMan {
         let demo_mode = std::env::var("JETMAN_DEMO").is_ok_and(|v| v == "1" || v == "true");
         let mut initial_compose_last = None;
         if demo_mode {
-            let demo_items = crate::demo::build_sample_session(900_000);
+            let demo_items = crate::demo::build_sample_session();
             initial_compose_last = demo_items.get(1).map(|e| e.id);
             for ex in demo_items {
                 initial_store.upsert(ex);
@@ -482,7 +527,7 @@ impl JetMan {
             && let Ok(raw) = std::fs::read_to_string(session_file_path(&root))
             && let Ok(archive) = SessionArchive::from_json(&raw)
         {
-            initial_store.load_archive(archive, true);
+            merge_session(&mut initial_store, archive);
         }
         let initial_sort = vec![SortSpec::new(SortColumn::Started, SortOrder::Desc)];
         let initial_ids = initial_store.filtered_sorted_ids_multi(
@@ -563,8 +608,10 @@ impl JetMan {
             selected_id: initial_selected,
             domain_filter: DomainFilter::All,
             tree_mode: TreeMode::Domains,
-            selected_host: None,
             selected_app: None,
+            facet_filter: FacetFilter::default(),
+            filter_bar_open: true,
+            host_search,
             sort_keys: initial_sort,
             inspector_tab: initial_inspector_tab,
             body_mode: BodyMode::Pretty,
@@ -585,6 +632,7 @@ impl JetMan {
             page: initial_page,
             focus,
             traffic_scroll: UniformListScrollHandle::new(),
+            traffic_columns: ScrollHandle::new(),
             search,
             compose_method: "GET".into(),
             compose_url,
@@ -596,7 +644,7 @@ impl JetMan {
             rule_editor: None,
             import_open: false,
             import_input,
-            repeat_open: false,
+            repeat_request: None,
             repeat_iter_input,
             repeat_conc_input,
             repeat_delay_input,
@@ -617,7 +665,7 @@ impl JetMan {
             },
             compare_selected_idx: None,
             notice: None,
-            sample_seq: 900_000,
+            demo_breakpoint_seq: 9_000_000,
         }
     }
 
@@ -633,41 +681,41 @@ impl JetMan {
                 }
             }
             WorkerEvent::Exchange(ex) => {
-                let id = ex.id;
                 self.store.upsert(*ex);
                 self.rebuild_filter(cx);
                 self.sync_mcp_snapshot();
-                if self.selected_id.is_none() {
-                    self.selected_id = Some(id);
-                }
             }
             WorkerEvent::ComposeResult(ex) => {
                 let id = ex.id;
                 let status_label = ex
                     .status
                     .map(|s| format!("HTTP {s}"))
-                    .unwrap_or_else(|| "Request error".into());
+                    .unwrap_or_else(|| i18n::t("compose.request_error").into());
                 self.compose_sending = false;
                 self.compose_last_id = Some(id);
                 self.store.upsert(*ex);
                 self.rebuild_filter(cx);
                 self.sync_mcp_snapshot();
                 self.notify_toast(
-                    format!("Composer finished: {status_label}"),
+                    i18n::tf("compose.finished", &[("status", &status_label)]),
                     NoticeKind::Success,
                     cx,
                 );
             }
             WorkerEvent::RepeatProgress(stats) => {
                 let finished = stats.done;
-                let summary = format!(
-                    "Repeat batch finished: {}/{} OK (Avg {})",
-                    stats.succeeded,
-                    stats.total,
-                    jetman_core::format_duration(stats.avg_ms)
-                );
+                let summary = finished.then(|| {
+                    i18n::tf(
+                        "modal.repeat.summary",
+                        &[
+                            ("success", &stats.succeeded.to_string()),
+                            ("total", &stats.total.to_string()),
+                            ("avg", &jetman_core::format_duration(stats.avg_ms)),
+                        ],
+                    )
+                });
                 self.repeat_stats = Some(stats);
-                if finished {
+                if let Some(summary) = summary {
                     self.notify_toast(summary, NoticeKind::Success, cx);
                 }
             }
@@ -699,22 +747,60 @@ impl JetMan {
     }
 
     pub fn rebuild_filter(&mut self, cx: &App) {
-        let raw = self.search.read(cx).value().to_string();
-        let query = FilterQuery::parse(&raw);
-        let pinned_only = self.domain_filter == DomainFilter::Pinned;
-        let mutated_only = self.domain_filter == DomainFilter::Mutated;
-        let host_filter = self.selected_host.as_deref();
-        let app_filter = self.selected_app.as_deref();
-
-        let ids = self.store.filtered_sorted_ids_multi(
-            host_filter,
-            app_filter,
-            pinned_only,
-            mutated_only,
+        let query = FilterQuery::parse(&self.search.read(cx).value());
+        let ids = self.store.filtered_sorted_ids_with_facets(
+            self.selected_app.as_deref(),
+            self.domain_filter == DomainFilter::Pinned,
+            self.domain_filter == DomainFilter::Mutated,
             &query,
+            &self.facet_filter,
             &self.sort_keys,
         );
+        // A new filter, a live status update, or eviction can all hide the
+        // inspected exchange. Never let actions target an invisible request.
+        let selection = filters::visible_selection(self.selected_id, &ids);
+        if self.selected_id != selection {
+            self.selected_id = selection;
+            self.json_collapsed.clear();
+        }
         self.filtered_ids = Arc::new(ids);
+    }
+
+    fn filters_changed(&mut self, cx: &mut Context<Self>) {
+        self.rebuild_filter(cx);
+        if let Some(row) = self
+            .selected_id
+            .and_then(|selected| self.filtered_ids.iter().position(|&id| id == selected))
+        {
+            self.traffic_scroll
+                .scroll_to_item(row, ScrollStrategy::Nearest);
+        }
+        cx.notify();
+    }
+
+    fn clear_traffic(&mut self, cx: &mut Context<Self>) {
+        self.repeat_request = None;
+        self.store.clear();
+        self.rebuild_filter(cx);
+        self.sync_mcp_snapshot();
+        cx.notify();
+    }
+
+    fn select_tree_host(&mut self, host: &str, multi: bool, cx: &mut Context<Self>) {
+        if multi {
+            self.facet_filter.toggle_host(host);
+        } else {
+            self.facet_filter.set_single_or_toggle_host(host);
+        }
+        self.filters_changed(cx);
+    }
+
+    fn clear_all_filters(&mut self, w: &mut Window, cx: &mut Context<Self>) {
+        self.facet_filter.clear();
+        self.selected_app = None;
+        self.domain_filter = DomainFilter::All;
+        self.search.update(cx, |s, cx| s.set_value("", w, cx));
+        self.filters_changed(cx);
     }
 
     pub fn sync_breakpoint_editor(&mut self, w: &mut Window, cx: &mut Context<Self>) {
@@ -885,8 +971,8 @@ impl JetMan {
     /// Triggers an interactive preview Breakpoint using the currently selected exchange
     /// (or a demo checkout payload) so you can try live Breakpoint editing immediately.
     pub fn trigger_demo_breakpoint(&mut self, w: &mut Window, cx: &mut Context<Self>) {
-        self.sample_seq += 1;
-        let demo_bp_id = 9_000_000 + self.sample_seq;
+        self.demo_breakpoint_seq += 1;
+        let demo_bp_id = self.demo_breakpoint_seq;
         let selected = self.selected_id.and_then(|id| self.store.get(id)).cloned();
         let bp = if let Some(ex) = selected {
             PendingBreakpoint {
@@ -1252,14 +1338,8 @@ impl JetMan {
             return;
         }
         if raw.starts_with('{') {
-            self.sample_seq += 1000;
-            match import_har(&raw, self.sample_seq) {
-                Ok(exchanges) => {
-                    let count = exchanges.len();
-                    let first_id = exchanges.first().map(|e| e.id);
-                    for ex in exchanges {
-                        self.store.upsert(ex);
-                    }
+            match append_har(&mut self.store, &raw) {
+                Ok((count, first_id)) => {
                     if let Some(id) = first_id {
                         self.selected_id = Some(id);
                     }
@@ -1320,10 +1400,16 @@ impl JetMan {
         cx.notify();
     }
 
-    pub fn apply_language(&mut self, tag: String, cx: &mut Context<Self>) {
+    pub fn apply_language(&mut self, tag: String, w: &mut Window, cx: &mut Context<Self>) {
         self.prefs.language = tag;
         self.save_prefs();
         i18n::activate(&self.prefs.language, cx);
+        self.search.update(cx, |s, cx| {
+            s.set_placeholder(i18n::t("header.search_placeholder"), w, cx)
+        });
+        self.host_search.update(cx, |s, cx| {
+            s.set_placeholder(i18n::t("filter.search_hosts"), w, cx)
+        });
         cx.notify();
     }
 
@@ -1347,9 +1433,9 @@ impl JetMan {
             .try_send(WorkerCommand::Proxy(ProxyCommand::SetRecording(next)));
         self.notify_toast(
             if next {
-                "Recording resumed"
+                i18n::t("header.recording")
             } else {
-                "Recording paused"
+                i18n::t("header.paused")
             },
             NoticeKind::Info,
             cx,
@@ -1366,9 +1452,9 @@ impl JetMan {
             .try_send(WorkerCommand::Proxy(ProxyCommand::SetSslDecryptAll(next)));
         self.notify_toast(
             if next {
-                "HTTPS MITM decryption enabled"
+                i18n::t("status.tls_decrypt")
             } else {
-                "HTTPS passthrough tunnel mode"
+                i18n::t("status.tls_tunnel")
             },
             NoticeKind::Info,
             cx,
@@ -1439,11 +1525,7 @@ impl JetMan {
             self.shell_kind,
         );
         cx.write_to_clipboard(ClipboardItem::new_string(snippet));
-        self.notify_toast(
-            "Copied Targeted Capture shell env (proxy + CA cert)",
-            NoticeKind::Success,
-            cx,
-        );
+        self.notify_toast(i18n::t("header.env_copied"), NoticeKind::Success, cx);
     }
 
     pub fn copy_selected_curl(&mut self, cx: &mut Context<Self>) {
@@ -1459,9 +1541,9 @@ impl JetMan {
         cx.write_to_clipboard(ClipboardItem::new_string(curl));
         self.notify_toast(
             if self.prefs.redact_exports {
-                "Copied redacted cURL command"
+                i18n::t("inspector.copied_redacted")
             } else {
-                "Copied raw cURL command"
+                i18n::t("inspector.copied_raw")
             },
             NoticeKind::Success,
             cx,
@@ -1481,7 +1563,10 @@ impl JetMan {
         let har = to_har(&list, &policy);
         cx.write_to_clipboard(ClipboardItem::new_string(har));
         self.notify_toast(
-            format!("Copied HAR 1.2 ({} exchanges)", list.len()),
+            i18n::tf(
+                "inspector.copied_har",
+                &[("count", &list.len().to_string())],
+            ),
             NoticeKind::Success,
             cx,
         );
@@ -1498,7 +1583,7 @@ impl JetMan {
         };
         let snippet = to_fetch_js(ex, &policy);
         cx.write_to_clipboard(ClipboardItem::new_string(snippet));
-        self.notify_toast("Copied JavaScript fetch() snippet", NoticeKind::Success, cx);
+        self.notify_toast(i18n::t("inspector.copied_fetch"), NoticeKind::Success, cx);
     }
 
     pub fn copy_selected_python(&mut self, cx: &mut Context<Self>) {
@@ -1512,38 +1597,28 @@ impl JetMan {
         };
         let snippet = to_python_requests(ex, &policy);
         cx.write_to_clipboard(ClipboardItem::new_string(snippet));
-        self.notify_toast("Copied Python requests snippet", NoticeKind::Success, cx);
+        self.notify_toast(i18n::t("inspector.copied_python"), NoticeKind::Success, cx);
     }
 
     pub fn repeat_selected(&mut self, cx: &mut Context<Self>) {
-        let Some(ex) = self.selected_id.and_then(|id| self.store.get(id)).cloned() else {
-            self.notify_toast("Select a request to repeat", NoticeKind::Info, cx);
-            return;
-        };
-        if ex.method == "CONNECT" {
-            self.notify_toast("Cannot repeat raw CONNECT tunnel", NoticeKind::Info, cx);
+        if self.repeat_request.is_some() {
             return;
         }
-        let url = ex.url();
-        let body = ex.request_body.decoded_text().unwrap_or_default();
-        let label = format!("Replaying {} {}", ex.method, ex.path);
-        let headers: Vec<HeaderEntry> = ex
-            .request_headers
-            .into_iter()
-            .filter(|h| {
-                !h.name.eq_ignore_ascii_case("host")
-                    && !h.name.eq_ignore_ascii_case("content-length")
-            })
-            .collect();
-        let _ = self
-            .worker_tx
-            .try_send(WorkerCommand::SendCompose(ComposeRequest {
-                method: ex.method,
-                url,
-                headers,
-                body,
-                upstream_proxy: self.proxy_status.upstream_proxy.clone(),
-            }));
+        let Some(ex) = self.selected_id.and_then(|id| self.store.get(id)) else {
+            self.notify_toast(i18n::t("modal.repeat.select_first"), NoticeKind::Info, cx);
+            return;
+        };
+        let Some(request) =
+            repeat_modal::request_snapshot(ex, self.proxy_status.upstream_proxy.as_deref())
+        else {
+            self.notify_toast(i18n::t("modal.repeat.tunnel"), NoticeKind::Info, cx);
+            return;
+        };
+        let label = i18n::tf(
+            "modal.repeat.replaying",
+            &[("method", &ex.method), ("path", &ex.path)],
+        );
+        let _ = self.worker_tx.try_send(WorkerCommand::SendCompose(request));
         self.notify_toast(label, NoticeKind::Info, cx);
     }
 
@@ -1617,7 +1692,10 @@ impl JetMan {
             .worker_tx
             .try_send(WorkerCommand::Proxy(ProxyCommand::SetThrottle(cfg)));
         self.notify_toast(
-            format!("Network Conditioning: {}", profile.label()),
+            i18n::tf(
+                "network.changed",
+                &[("profile", &profile_description(profile))],
+            ),
             NoticeKind::Info,
             cx,
         );
@@ -1629,11 +1707,19 @@ impl JetMan {
     }
 
     pub fn open_repeat_advanced(&mut self, cx: &mut Context<Self>) {
-        if self.selected_id.is_none() {
-            self.notify_toast("Select an HTTP request first", NoticeKind::Info, cx);
+        if self.repeat_request.is_some() {
             return;
         }
-        self.repeat_open = true;
+        let Some(ex) = self.selected_id.and_then(|id| self.store.get(id)) else {
+            self.notify_toast(i18n::t("modal.repeat.select_first"), NoticeKind::Info, cx);
+            return;
+        };
+        self.repeat_request =
+            repeat_modal::request_snapshot(ex, self.proxy_status.upstream_proxy.as_deref());
+        if self.repeat_request.is_none() {
+            self.notify_toast(i18n::t("modal.repeat.tunnel"), NoticeKind::Info, cx);
+            return;
+        }
         self.repeat_stats = None;
         cx.notify();
     }
@@ -1642,14 +1728,9 @@ impl JetMan {
         if self.repeat_stats.as_ref().is_some_and(|s| !s.done) {
             return;
         }
-        let Some(ex) = self.selected_id.and_then(|id| self.store.get(id)).cloned() else {
-            self.notify_toast("Select a request first", NoticeKind::Error, cx);
+        let Some(request) = self.repeat_request.clone() else {
             return;
         };
-        if ex.method == "CONNECT" {
-            self.notify_toast("Cannot repeat raw CONNECT tunnel", NoticeKind::Error, cx);
-            return;
-        }
         let iterations = self
             .repeat_iter_input
             .read(cx)
@@ -1675,27 +1756,10 @@ impl JetMan {
             .unwrap_or(0)
             .min(5000);
 
-        let url = ex.url();
-        let body = ex.request_body.decoded_text().unwrap_or_default();
-        let headers: Vec<HeaderEntry> = ex
-            .request_headers
-            .into_iter()
-            .filter(|h| {
-                !h.name.eq_ignore_ascii_case("host")
-                    && !h.name.eq_ignore_ascii_case("content-length")
-            })
-            .collect();
-
         let _ = self
             .worker_tx
             .try_send(WorkerCommand::RunRepeatBatch(RepeatBatchConfig {
-                request: ComposeRequest {
-                    method: ex.method,
-                    url,
-                    headers,
-                    body,
-                    upstream_proxy: self.proxy_status.upstream_proxy.clone(),
-                },
+                request,
                 iterations,
                 concurrency,
                 delay_ms,
@@ -1734,12 +1798,9 @@ impl JetMan {
                     if SessionArchive::looks_like_jman(&raw) {
                         match SessionArchive::from_json(&raw) {
                             Ok(arch) => {
-                                let count = app.store.load_archive(arch, false);
+                                let count = merge_session(&mut app.store, arch);
                                 app.page = Page::Traffic;
                                 app.rebuild_filter(cx);
-                                if app.selected_id.is_none() {
-                                    app.selected_id = app.filtered_ids.first().copied();
-                                }
                                 app.auto_save_session();
                                 app.sync_mcp_snapshot();
                                 app.notify_toast(
@@ -1757,18 +1818,10 @@ impl JetMan {
                             }
                         }
                     } else {
-                        app.sample_seq += 1000;
-                        match import_har(&raw, app.sample_seq) {
-                            Ok(list) => {
-                                let count = list.len();
-                                for ex in list {
-                                    app.store.upsert(ex);
-                                }
+                        match append_har(&mut app.store, &raw) {
+                            Ok((count, _)) => {
                                 app.page = Page::Traffic;
                                 app.rebuild_filter(cx);
-                                if app.selected_id.is_none() {
-                                    app.selected_id = app.filtered_ids.first().copied();
-                                }
                                 app.auto_save_session();
                                 app.sync_mcp_snapshot();
                                 app.notify_toast(
@@ -1938,8 +1991,7 @@ impl JetMan {
     }
 
     pub fn load_sample_session(&mut self, cx: &mut Context<Self>) {
-        let samples = crate::demo::build_sample_session(self.sample_seq);
-        self.sample_seq += samples.len() as u64;
+        let samples = crate::demo::build_sample_session();
         let first_id = samples.get(1).map(|e| e.id);
         for ex in samples {
             self.store.upsert(ex);

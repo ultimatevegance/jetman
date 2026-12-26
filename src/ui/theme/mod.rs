@@ -2,11 +2,11 @@ pub(super) mod motion;
 mod palette;
 pub use palette::Palette;
 
-use super::{focus::Button, icons::Icon};
+use super::{focus::Button, i18n, icons::Icon};
 use crate::config::{DesignTheme, Preferences};
 use gpui::{prelude::*, *};
 use gpui_kit::component::{Theme, ThemeMode, tooltip::Tooltip};
-use jetman_core::ProtocolKind;
+use jetman_core::{HttpExchange, ProtocolKind, StatusFilterBucket};
 use std::{collections::HashMap, sync::Arc};
 
 fn glass_colors(dark: bool) -> [u32; 3] {
@@ -218,8 +218,26 @@ pub fn method_badge(method: &str, p: Palette) -> Div {
     badge(method.to_string(), color, p)
 }
 
-pub fn status_badge(status: Option<u16>, p: Palette) -> Div {
-    match status {
+pub fn exchange_status_label(ex: &HttpExchange) -> String {
+    match ex.status {
+        Some(code) if ex.error.is_some() => format!("{code} · {}", i18n::t("filter.fail")),
+        Some(code) => code.to_string(),
+        None if StatusFilterBucket::Pending.matches(ex) => i18n::t("filter.pending").into(),
+        None => i18n::t("filter.fail").into(),
+    }
+}
+
+pub fn status_badge(ex: &HttpExchange, compact: bool, p: Palette) -> Div {
+    // Streaming failures can arrive after the server has already sent a 2xx.
+    // Preserve the code, and mark the failure even in the narrow status column.
+    if StatusFilterBucket::Failed.matches(ex) {
+        if compact {
+            let code = ex.status.map(|c| c.to_string()).unwrap_or_default();
+            return badge(format!("{code}!"), p.red, p).px(px(4.));
+        }
+        return badge(exchange_status_label(ex), p.red, p);
+    }
+    match ex.status {
         Some(code) => {
             let color = match code {
                 100..=199 => p.blue,
@@ -230,7 +248,15 @@ pub fn status_badge(status: Option<u16>, p: Palette) -> Div {
             };
             badge(code.to_string(), color, p)
         }
-        None => badge("ERR", p.red, p),
+        None => badge(
+            if compact {
+                "…"
+            } else {
+                i18n::t("filter.pending")
+            },
+            p.blue,
+            p,
+        ),
     }
 }
 

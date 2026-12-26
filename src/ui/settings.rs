@@ -487,7 +487,7 @@ impl JetMan {
             net_pills = net_pills.child(
                 p.hit(
                     SharedString::from(format!("net-prof-{}", prof.short_label())),
-                    prof.label(),
+                    profile_description(prof),
                 )
                 .h(px(28.))
                 .px(px(10.))
@@ -499,7 +499,7 @@ impl JetMan {
                 .when(!active, |s| s.bg(p.soft).hover(move |s| s.bg(p.hover)))
                 .child(dot(if active { color } else { p.muted.alpha(0.45) }, 6.))
                 .child(text(
-                    prof.short_label(),
+                    profile_label(prof),
                     12.,
                     if active { p.ink } else { p.muted },
                 ))
@@ -510,13 +510,15 @@ impl JetMan {
         }
         let active_throttle = self.prefs.network_profile.config();
         let throttle_summary = if active_throttle.is_active() {
-            format!(
-                "Active: {} · Latency {} ms · Down {} KB/s · Up {} KB/s · Drop {}%",
-                active_throttle.profile.label(),
-                active_throttle.latency_ms,
-                active_throttle.download_kbps,
-                active_throttle.upload_kbps,
-                active_throttle.drop_rate_pct
+            i18n::tf(
+                "network.active",
+                &[
+                    ("profile", profile_label(active_throttle.profile)),
+                    ("latency", &active_throttle.latency_ms.to_string()),
+                    ("down", &active_throttle.download_kbps.to_string()),
+                    ("up", &active_throttle.upload_kbps.to_string()),
+                    ("drop", &active_throttle.drop_rate_pct.to_string()),
+                ],
             )
         } else {
             i18n::t("settings.proxy.conditioning_off").into()
@@ -1144,8 +1146,8 @@ impl JetMan {
                     12.,
                     if sys_selected { p.blue } else { p.ink },
                 ))
-                .on_click(cx.listener(|app, _, _, cx| {
-                    app.apply_language("system".into(), cx);
+                .on_click(cx.listener(|app, _, w, cx| {
+                    app.apply_language("system".into(), w, cx);
                 })),
         );
         for lang in i18n::languages() {
@@ -1165,8 +1167,8 @@ impl JetMan {
                         12.,
                         if selected { p.blue } else { p.ink },
                     ))
-                    .on_click(cx.listener(move |app, _, _, cx| {
-                        app.apply_language(tag.to_string(), cx);
+                    .on_click(cx.listener(move |app, _, w, cx| {
+                        app.apply_language(tag.to_string(), w, cx);
                     })),
             );
         }

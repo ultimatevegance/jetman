@@ -7,12 +7,8 @@ use uuid::Uuid;
 
 /// Generates a rich synthetic multi-protocol debugging session covering HTTP/2 + JWT,
 /// GraphQL, gRPC/Protobuf, OpenAI SSE streaming, MCP JSON-RPC, WebSocket, and 422 errors.
-pub fn build_sample_session(start_id: u64) -> Vec<HttpExchange> {
-    let mut seq = start_id;
-    let mut next = || {
-        seq += 1;
-        seq
-    };
+pub fn build_sample_session() -> Vec<HttpExchange> {
+    let next = HttpExchange::allocate_id;
     let now = Timestamp::now();
 
     let sse_payload = concat!(

@@ -2,31 +2,51 @@ use super::*;
 use gpui_kit::component::input::Input;
 use jetman_core::format_duration;
 
+/// Own only the request fields used for replay. A live exchange may be updated
+/// or evicted between showing the confirmation and starting the batch.
+pub(super) fn request_snapshot(
+    ex: &HttpExchange,
+    upstream: Option<&str>,
+) -> Option<ComposeRequest> {
+    if ex.method.eq_ignore_ascii_case("CONNECT") {
+        return None;
+    }
+    Some(ComposeRequest {
+        method: ex.method.clone(),
+        url: ex.url(),
+        headers: ex
+            .request_headers
+            .iter()
+            .filter(|h| {
+                !h.name.eq_ignore_ascii_case("host")
+                    && !h.name.eq_ignore_ascii_case("content-length")
+            })
+            .cloned()
+            .collect(),
+        body: ex.request_body.decoded_text().unwrap_or_default(),
+        upstream_proxy: upstream.map(str::to_owned),
+    })
+}
+
 impl JetMan {
     pub(super) fn render_repeat_overlay(&self, p: Palette, cx: &Context<Self>) -> Option<Div> {
-        if !self.repeat_open {
-            return None;
-        }
-        let ex = self.selected_id.and_then(|id| self.store.get(id));
+        let request = self.repeat_request.as_ref()?;
         let running = self.repeat_stats.as_ref().is_some_and(|s| !s.done);
 
-        let target_banner = if let Some(ex) = ex {
-            row()
-                .gap(px(8.))
-                .p(px(10.))
-                .rounded(px(p.radius.row))
-                .bg(p.soft)
-                .border_1()
-                .border_color(p.line)
-                .child(method_badge(&ex.method, p))
-                .child(mono(ex.url(), 12., p.ink).min_w_0().flex_1().truncate())
-        } else {
-            row()
-                .p(px(10.))
-                .rounded(px(p.radius.row))
-                .bg(p.amber.alpha(0.10))
-                .child(text(i18n::t("modal.repeat.select_first"), 12., p.amber))
-        };
+        let target_banner = row()
+            .gap(px(8.))
+            .p(px(10.))
+            .rounded(px(p.radius.row))
+            .bg(p.soft)
+            .border_1()
+            .border_color(p.line)
+            .child(method_badge(&request.method, p))
+            .child(
+                mono(request.url.clone(), 12., p.ink)
+                    .min_w_0()
+                    .flex_1()
+                    .truncate(),
+            );
 
         let field_box = |label: &'static str, state: &Entity<InputState>| {
             col()
@@ -106,9 +126,23 @@ impl JetMan {
                             p.ink,
                         ))
                         .child(badge(format!("{} / {}", st.completed, st.total), p.blue, p))
-                        .child(badge(format!("{} OK", st.succeeded), p.green, p))
+                        .child(badge(
+                            i18n::tf(
+                                "modal.repeat.success",
+                                &[("count", &st.succeeded.to_string())],
+                            ),
+                            p.green,
+                            p,
+                        ))
                         .when(st.failed > 0, |s| {
-                            s.child(badge(format!("{} Err", st.failed), p.red, p))
+                            s.child(badge(
+                                i18n::tf(
+                                    "modal.repeat.failed",
+                                    &[("count", &st.failed.to_string())],
+                                ),
+                                p.red,
+                                p,
+                            ))
                         }),
                 )
                 .child(
@@ -129,11 +163,23 @@ impl JetMan {
                 .child(
                     row()
                         .gap(px(8.))
-                        .child(metric("Min", format_duration(st.min_ms), p.ink))
-                        .child(metric("Avg", format_duration(st.avg_ms), p.blue))
+                        .child(metric(
+                            i18n::t("modal.repeat.min"),
+                            format_duration(st.min_ms),
+                            p.ink,
+                        ))
+                        .child(metric(
+                            i18n::t("modal.repeat.avg"),
+                            format_duration(st.avg_ms),
+                            p.blue,
+                        ))
                         .child(metric("P50", format_duration(st.p50_ms), p.ink))
                         .child(metric("P95", format_duration(st.p95_ms), p.amber))
-                        .child(metric("Max", format_duration(st.max_ms), p.red)),
+                        .child(metric(
+                            i18n::t("modal.repeat.max"),
+                            format_duration(st.max_ms),
+                            p.red,
+                        )),
                 )
         });
 
@@ -169,7 +215,7 @@ impl JetMan {
                                 .child(
                                     tool("repeat-close", i18n::t("modal.repeat.close"), Icon::X, p)
                                         .on_click(cx.listener(|app, _, _, cx| {
-                                            app.repeat_open = false;
+                                            app.repeat_request = None;
                                             cx.notify();
                                         })),
                                 ),
@@ -226,7 +272,7 @@ impl JetMan {
                                     )
                                     .on_click(cx.listener(
                                         |app, _, _, cx| {
-                                            app.repeat_open = false;
+                                            app.repeat_request = None;
                                             cx.notify();
                                         },
                                     )),
@@ -252,5 +298,42 @@ impl JetMan {
                         ),
                 ),
         )
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::request_snapshot;
+    use jetman_core::{ExchangeStore, FilterQuery, HeaderEntry, ProtocolKind};
+
+    #[test]
+    fn replay_preserves_the_confirmed_request_across_reclassification_and_eviction() {
+        let mut store = ExchangeStore::with_capacity(64);
+        let mut ex = crate::demo::build_sample_session().remove(3);
+        let headers = ex.request_headers.clone();
+        ex.request_headers.push(HeaderEntry::new("Host", &ex.host));
+        ex.request_headers
+            .push(HeaderEntry::new("Content-Length", "42"));
+        let id = ex.id;
+        let url = ex.url();
+        let body = ex.request_body.decoded_text().unwrap();
+        store.upsert(ex.clone());
+        let target = request_snapshot(store.get(id).unwrap(), None).unwrap();
+
+        ex.protocol = ProtocolKind::Sse;
+        ex.path = "/changed".into();
+        store.upsert(ex.clone());
+        assert!(!FilterQuery::parse("proto:http1").matches(store.get(id).unwrap()));
+        for offset in 1..=64 {
+            ex.id = id + offset;
+            store.upsert(ex.clone());
+        }
+        assert!(store.get(id).is_none());
+        assert_eq!(target.url, url);
+        assert_eq!(target.body, body);
+        assert_eq!(target.method, "POST");
+        assert_eq!(target.headers, headers);
+        ex.method = "CONNECT".into();
+        assert!(request_snapshot(&ex, None).is_none());
     }
 }
