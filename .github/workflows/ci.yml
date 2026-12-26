@@ -74,6 +74,12 @@ jobs:
       - name: Run workspace unit & integration tests
         run: cargo test --workspace --locked
 
+      - name: Exercise the native Traffic UI and loopback proxy
+        if: runner.os == 'macOS'
+        run: |
+          cargo build --locked --features gpui-kit/driver
+          python3 scripts/smoke-traffic.py
+
       - name: Verify release build compiles (macOS)
         if: runner.os == 'macOS' && github.event_name == 'push' && github.ref == 'refs/heads/main'
         run: cargo build --release --locked
