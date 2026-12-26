@@ -10,10 +10,7 @@ use jetman_rules::{Rule, RuleSet};
 use std::{
     net::SocketAddr,
     path::PathBuf,
-    sync::{
-        Arc, RwLock,
-        atomic::{AtomicU64, Ordering},
-    },
+    sync::{Arc, RwLock},
     thread,
 };
 
@@ -173,7 +170,6 @@ impl WorkerHandle {
                         None
                     };
 
-                    let compose_fallback_id = Arc::new(AtomicU64::new(1_000_000));
                     while let Ok(cmd) = cmd_rx.recv().await {
                         match cmd {
                             WorkerCommand::Proxy(pcmd) => {
@@ -267,12 +263,7 @@ impl WorkerHandle {
                                 }
                             }
                             WorkerCommand::SendCompose(req) => {
-                                let id = server
-                                    .as_ref()
-                                    .map(|s| s.next_exchange_id())
-                                    .unwrap_or_else(|| {
-                                        compose_fallback_id.fetch_add(1, Ordering::Relaxed)
-                                    });
+                                let id = HttpExchange::allocate_id();
                                 let tx = evt_tx.clone();
                                 tokio::spawn(async move {
                                     let ex = execute_compose(id, req).await;
@@ -280,9 +271,8 @@ impl WorkerHandle {
                                 });
                             }
                             WorkerCommand::RunRepeatBatch(batch_cfg) => {
-                                let seq = compose_fallback_id.clone();
                                 let id_gen: Arc<dyn Fn() -> u64 + Send + Sync> =
-                                    Arc::new(move || seq.fetch_add(1, Ordering::Relaxed));
+                                    Arc::new(HttpExchange::allocate_id);
                                 let tx_ex = evt_tx.clone();
                                 let on_ex: Arc<dyn Fn(HttpExchange) + Send + Sync> =
                                     Arc::new(move |ex| {

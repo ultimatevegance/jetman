@@ -137,7 +137,6 @@ pub enum ProxyCommand {
 }
 
 struct SharedState {
-    next_id: AtomicU64,
     next_bp_id: AtomicU64,
     recording: AtomicBool,
     ssl_decrypt_all: AtomicBool,
@@ -154,10 +153,6 @@ struct SharedState {
 }
 
 impl SharedState {
-    fn next_id(&self) -> u64 {
-        self.next_id.fetch_add(1, Ordering::Relaxed)
-    }
-
     fn next_bp_id(&self) -> u64 {
         self.next_bp_id.fetch_add(1, Ordering::Relaxed)
     }
@@ -254,7 +249,6 @@ impl ProxyServer {
         let bound_addr = listener.local_addr()?;
 
         let state = Arc::new(SharedState {
-            next_id: AtomicU64::new(1),
             next_bp_id: AtomicU64::new(1),
             recording: AtomicBool::new(true),
             ssl_decrypt_all: AtomicBool::new(config.ssl_decrypt_all),
@@ -321,7 +315,7 @@ impl ProxyServer {
     }
 
     pub fn next_exchange_id(&self) -> u64 {
-        self.state.next_id()
+        HttpExchange::allocate_id()
     }
 
     pub fn apply_command(&self, cmd: ProxyCommand) {
@@ -436,7 +430,7 @@ async fn handle_connect(
             let tls_stream = match acceptor.accept(TokioIo::new(upgraded)).await {
                 Ok(s) => s,
                 Err(err) => {
-                    let id = state_clone.next_id();
+                    let id = HttpExchange::allocate_id();
                     let upstream = state_clone
                         .upstream_proxy
                         .read()
@@ -506,7 +500,7 @@ async fn handle_connect(
             let _ = builder.serve_connection_with_upgrades(io, svc).await;
         });
     } else {
-        let id = state.next_id();
+        let id = HttpExchange::allocate_id();
         let started_at = Timestamp::now();
         let upstream = state.upstream_proxy.read().ok().and_then(|g| g.clone());
         let state_clone = state.clone();
@@ -616,7 +610,7 @@ async fn process_http_exchange(
     decrypted: bool,
     peer_app: Option<String>,
 ) -> Response<ProxyBody> {
-    let id = state.next_id();
+    let id = HttpExchange::allocate_id();
     let started_at = Timestamp::now();
     let method = req.method().as_str().to_string();
     let client_is_h2 = req.version() == http::Version::HTTP_2;
@@ -640,6 +634,19 @@ async fn process_http_exchange(
         )
         .await;
     }
+
+    // All snapshots of one HTTP request share the same persistent identity.
+    let uuid = Uuid::new_v4();
+    // Pause affects new HTTP exchanges only, including when a stream outlives this handler.
+    let events = state
+        .recording
+        .load(Ordering::Relaxed)
+        .then(|| state.events.clone());
+    let emit_exchange = move |ex| {
+        if let Some(tx) = &events {
+            let _ = tx.try_send(ProxyEvent::Exchange(Box::new(ex)));
+        }
+    };
 
     let req_encoding = initial_headers
         .iter()
@@ -684,9 +691,9 @@ async fn process_http_exchange(
         });
     if let Some(rule_name) = req_bp_rule {
         let before_body = String::from_utf8_lossy(&req_body).into_owned();
-        state.emit_exchange(HttpExchange {
+        emit_exchange(HttpExchange {
             id,
-            uuid: Uuid::new_v4(),
+            uuid,
             started_at,
             client_app: client_app.clone(),
             method: method.clone(),
@@ -734,9 +741,9 @@ async fn process_http_exchange(
                     before: Some(final_url.to_string()),
                     after: Some("HTTP 499 Aborted".into()),
                 });
-                state.emit_exchange(HttpExchange {
+                emit_exchange(HttpExchange {
                     id,
-                    uuid: Uuid::new_v4(),
+                    uuid,
                     started_at,
                     client_app,
                     method,
@@ -792,7 +799,7 @@ async fn process_http_exchange(
         let resp_body = mock.body.clone();
         let ex = HttpExchange {
             id,
-            uuid: Uuid::new_v4(),
+            uuid,
             started_at,
             client_app,
             method,
@@ -819,7 +826,7 @@ async fn process_http_exchange(
             error: None,
             completed: true,
         };
-        state.emit_exchange(ex);
+        emit_exchange(ex);
         return build_hyper_response(mock.status, &mock.headers, resp_body);
     }
 
@@ -840,9 +847,9 @@ async fn process_http_exchange(
     };
 
     // Emit live pending exchange immediately so slow or hung requests are visible in-flight
-    state.emit_exchange(HttpExchange {
+    emit_exchange(HttpExchange {
         id,
-        uuid: Uuid::new_v4(),
+        uuid,
         started_at,
         client_app: client_app.clone(),
         method: method.clone(),
@@ -875,9 +882,9 @@ async fn process_http_exchange(
                 "Simulated Network Drop ({})",
                 throttle_cfg.profile.short_label()
             );
-            state.emit_exchange(HttpExchange {
+            emit_exchange(HttpExchange {
                 id,
-                uuid: Uuid::new_v4(),
+                uuid,
                 started_at,
                 client_app,
                 method,
@@ -910,7 +917,7 @@ async fn process_http_exchange(
         }
     }
 
-    match open_upstream_http(
+    let (msg, response, protocol) = match open_upstream_http(
         &method,
         &final_url,
         &req_headers,
@@ -920,7 +927,7 @@ async fn process_http_exchange(
     )
     .await
     {
-        Ok(opened) => {
+        Ok(opened) => 'response: {
             let ct = opened
                 .headers
                 .iter()
@@ -991,7 +998,7 @@ async fn process_http_exchange(
 
                 let mut live_ex = HttpExchange {
                     id,
-                    uuid: Uuid::new_v4(),
+                    uuid,
                     started_at,
                     client_app,
                     method,
@@ -1022,9 +1029,8 @@ async fn process_http_exchange(
                     error: None,
                     completed: false,
                 };
-                state.emit_exchange(live_ex.clone());
+                emit_exchange(live_ex.clone());
 
-                let state_bg = state.clone();
                 tokio::spawn(async move {
                     let dl_t0 = Instant::now();
                     let mut body = opened.response.into_body();
@@ -1032,7 +1038,24 @@ async fn process_http_exchange(
                     let mut total_bytes = 0usize;
                     let mut truncated = false;
                     let mut last_emit = Instant::now() - STREAM_UI_EMIT_INTERVAL;
-                    while let Some(frame_res) = body.frame().await {
+                    const DISCONNECTED: &str = "Client disconnected before response body completed";
+                    loop {
+                        // Count only frames already sent: losing the final data frame is an error.
+                        let sent_full_body = declared_len == Some(total_bytes);
+                        // Prefer a ready EOF when Hyper drops the receiver after the last byte.
+                        let frame_res = tokio::select! {
+                            biased;
+                            frame = body.frame() => match frame {
+                                Some(frame) => frame,
+                                None => break,
+                            },
+                            _ = chunk_tx.closed() => {
+                                if !sent_full_body {
+                                    live_ex.error = Some(DISCONNECTED.into());
+                                }
+                                break;
+                            }
+                        };
                         match frame_res {
                             Ok(frame) => {
                                 if let Some(data) = frame.data_ref() {
@@ -1058,11 +1081,14 @@ async fn process_http_exchange(
                                             Some(dl_t0.elapsed().as_secs_f64() * 1000.0);
                                         live_ex.timing.total_ms =
                                             Some(opened.started.elapsed().as_secs_f64() * 1000.0);
-                                        state_bg.emit_exchange(live_ex.clone());
+                                        emit_exchange(live_ex.clone());
                                         last_emit = Instant::now();
                                     }
                                 }
                                 if chunk_tx.send(Ok(frame)).await.is_err() {
+                                    if !sent_full_body {
+                                        live_ex.error = Some(DISCONNECTED.into());
+                                    }
                                     break;
                                 }
                             }
@@ -1082,7 +1108,7 @@ async fn process_http_exchange(
                     };
                     live_ex.timing.download_ms = Some(dl_t0.elapsed().as_secs_f64() * 1000.0);
                     live_ex.timing.total_ms = Some(opened.started.elapsed().as_secs_f64() * 1000.0);
-                    state_bg.emit_exchange(live_ex);
+                    emit_exchange(live_ex);
                 });
 
                 let body_stream = stream::unfold(chunk_rx, |mut rx| async move {
@@ -1099,10 +1125,14 @@ async fn process_http_exchange(
             let raw_body = match opened.response.into_body().collect().await {
                 Ok(b) => b.to_bytes().to_vec(),
                 Err(err) => {
-                    return error_response(
-                        StatusCode::BAD_GATEWAY,
-                        &format!("Read upstream body: {err}"),
-                    );
+                    let msg = format!("Read upstream body: {err}");
+                    let response = error_response(StatusCode::BAD_GATEWAY, &msg);
+                    let protocol = if client_is_h2 || opened.protocol == ProtocolKind::Http2 {
+                        ProtocolKind::Http2
+                    } else {
+                        ProtocolKind::Http1
+                    };
+                    break 'response (msg, response, protocol);
                 }
             };
             let download_ms = dl_t0.elapsed().as_secs_f64() * 1000.0;
@@ -1136,9 +1166,9 @@ async fn process_http_exchange(
                 let decoded_before = BodyData::from_bytes(response_bytes.clone(), res_enc_tmp)
                     .decoded_text()
                     .unwrap_or_else(|| String::from_utf8_lossy(&response_bytes).into_owned());
-                state.emit_exchange(HttpExchange {
+                emit_exchange(HttpExchange {
                     id,
-                    uuid: Uuid::new_v4(),
+                    uuid,
                     started_at,
                     client_app: client_app.clone(),
                     method: method.clone(),
@@ -1193,9 +1223,9 @@ async fn process_http_exchange(
                             before: Some(format!("HTTP {final_status}")),
                             after: Some("HTTP 499 Aborted".into()),
                         });
-                        state.emit_exchange(HttpExchange {
+                        emit_exchange(HttpExchange {
                             id,
-                            uuid: Uuid::new_v4(),
+                            uuid,
                             started_at,
                             client_app,
                             method,
@@ -1302,7 +1332,7 @@ async fn process_http_exchange(
 
             let ex = HttpExchange {
                 id,
-                uuid: Uuid::new_v4(),
+                uuid,
                 started_at,
                 client_app,
                 method,
@@ -1333,44 +1363,45 @@ async fn process_http_exchange(
                 error: None,
                 completed: true,
             };
-            state.emit_exchange(ex);
-            build_hyper_response(final_status, &final_res_headers, response_bytes)
+            emit_exchange(ex);
+            return build_hyper_response(final_status, &final_res_headers, response_bytes);
         }
         Err(err) => {
             let msg = err.to_string();
-            let ex = HttpExchange {
-                id,
-                uuid: Uuid::new_v4(),
-                started_at,
-                client_app,
-                method,
-                scheme,
-                host,
-                port,
-                path,
-                query,
-                protocol: ProtocolKind::Http1,
-                decrypted,
-                status: Some(502),
-                reason: Some("Bad Gateway".into()),
-                request_headers: req_headers,
-                response_headers: vec![],
-                request_body: BodyData::from_bytes(req_body, req_encoding),
-                response_body: BodyData::from_bytes(msg.as_bytes().to_vec(), None),
-                ws_frames: vec![],
-                timing: TimingMetrics::default(),
-                mutations,
-                upstream,
-                error: Some(msg.clone()),
-                completed: true,
-            };
-            state.emit_exchange(ex);
-            error_response(
+            let response = error_response(
                 StatusCode::BAD_GATEWAY,
                 &format!("JetMan proxy error: {msg}"),
-            )
+            );
+            (msg, response, initial_proto)
         }
-    }
+    };
+    emit_exchange(HttpExchange {
+        id,
+        uuid,
+        started_at,
+        client_app,
+        method,
+        scheme,
+        host,
+        port,
+        path,
+        query,
+        protocol,
+        decrypted,
+        status: Some(502),
+        reason: Some("Bad Gateway".into()),
+        request_headers: req_headers,
+        response_headers: vec![],
+        request_body: req_body_data,
+        response_body: BodyData::from_bytes(msg.as_bytes().to_vec(), None),
+        ws_frames: vec![],
+        timing: TimingMetrics::default(),
+        mutations,
+        upstream,
+        error: Some(msg),
+        completed: true,
+    });
+    response
 }
 
 #[allow(clippy::too_many_arguments)]
@@ -1650,6 +1681,112 @@ mod tests {
     use jetman_rules::{Rule, RuleAction};
     use tokio::io::{AsyncReadExt, AsyncWriteExt};
 
+    async fn loopback_proxy() -> (ProxyServer, async_channel::Receiver<ProxyEvent>) {
+        let tmp = tempfile::tempdir().unwrap();
+        let ca = CertificateAuthority::load_or_create(tmp.path()).unwrap();
+        let (tx, rx) = async_channel::unbounded();
+        let proxy = ProxyServer::start(
+            ProxyConfig {
+                listen_addr: SocketAddr::from(([127, 0, 0, 1], 0)),
+                ..Default::default()
+            },
+            ca,
+            RuleSet::default(),
+            tx,
+        )
+        .await
+        .unwrap();
+        (proxy, rx)
+    }
+
+    async fn start_request(
+        proxy: &ProxyServer,
+        origin: &TcpListener,
+    ) -> (tokio::net::TcpStream, tokio::net::TcpStream) {
+        let addr = origin.local_addr().unwrap();
+        let mut client = tokio::net::TcpStream::connect(proxy.addr()).await.unwrap();
+        let request = format!("GET http://{addr}/ HTTP/1.1\r\nHost: {addr}\r\n\r\n");
+        client.write_all(request.as_bytes()).await.unwrap();
+        let (mut sock, _) = origin.accept().await.unwrap();
+        let mut headers = Vec::new();
+        while !headers.ends_with(b"\r\n\r\n") {
+            headers.push(sock.read_u8().await.unwrap());
+        }
+        (client, sock)
+    }
+
+    #[tokio::test]
+    async fn recording_is_decided_when_http_request_starts() {
+        tokio::time::timeout(Duration::from_secs(5), async {
+            let (proxy, rx) = loopback_proxy().await;
+            let origin = TcpListener::bind("127.0.0.1:0").await.unwrap();
+            for recording in [true, false] {
+                // The origin has received the request but hasn't sent a response yet.
+                let (mut client, mut sock) = start_request(&proxy, &origin).await;
+                proxy.apply_command(ProxyCommand::SetRecording(!recording));
+                sock.write_all(b"HTTP/1.1 200 OK\r\nContent-Length: 2\r\n\r\nok")
+                    .await
+                    .unwrap();
+                let mut response = Vec::new();
+                while !response.ends_with(b"\r\n\r\nok") {
+                    response.push(client.read_u8().await.unwrap());
+                }
+                let mut exchanges = std::iter::from_fn(|| rx.try_recv().ok()).filter_map(|event| {
+                    if let ProxyEvent::Exchange(ex) = event {
+                        Some(ex)
+                    } else {
+                        None
+                    }
+                });
+                if recording {
+                    let pending = exchanges.next().expect("pending before pause");
+                    assert!(!pending.completed);
+                    let done = exchanges.next().expect("completion during pause");
+                    assert_eq!(pending.id, done.id);
+                    assert_eq!(pending.uuid, done.uuid);
+                    assert!(done.completed);
+                    assert_eq!(done.status, Some(200));
+                }
+                assert!(exchanges.next().is_none());
+            }
+        })
+        .await
+        .unwrap();
+    }
+
+    #[tokio::test]
+    async fn disconnected_stream_completes_with_error_and_original_status() {
+        tokio::time::timeout(Duration::from_secs(5), async {
+            let (proxy, rx) = loopback_proxy().await;
+            let origin = TcpListener::bind("127.0.0.1:0").await.unwrap();
+            let (mut client, mut sock) = start_request(&proxy, &origin).await;
+            sock.write_all(
+                b"HTTP/1.1 206 Partial Content\r\nContent-Type: video/mp4\r\nContent-Length: 10\r\n\r\nshort",
+            )
+            .await
+            .unwrap();
+            let mut response = Vec::new();
+            while !response.ends_with(b"\r\n\r\nshort") {
+                response.push(client.read_u8().await.unwrap());
+            }
+            assert!(response.starts_with(b"HTTP/1.1 206"));
+            drop(client);
+            // Keep the origin idle so only the downstream disconnect can finish the stream.
+            loop {
+                if let ProxyEvent::Exchange(ex) = rx.recv().await.unwrap()
+                    && ex.completed
+                {
+                    assert_eq!(ex.status, Some(206));
+                    assert_eq!(ex.response_body.bytes, b"short");
+                    assert!(ex.error.unwrap().contains("Client disconnected"));
+                    break;
+                }
+            }
+        })
+        .await
+        .unwrap();
+    }
+
     #[tokio::test]
     async fn proxies_http_captures_exchange_and_traces_rule_mutations() {
         let origin = TcpListener::bind("127.0.0.1:0").await.unwrap();
@@ -1738,6 +1875,60 @@ mod tests {
         assert_eq!(ex.mutations.len(), 2);
         assert_eq!(ex.mutations[0].rule_name, "Inject Header");
         assert_eq!(ex.mutations[1].rule_name, "Rewrite Greeting");
+    }
+
+    #[tokio::test]
+    async fn truncated_buffered_response_completes_pending_exchange() {
+        let origin = TcpListener::bind("127.0.0.1:0").await.unwrap();
+        let origin_addr = origin.local_addr().unwrap();
+        tokio::spawn(async move {
+            let (mut sock, _) = origin.accept().await.unwrap();
+            let mut request = Vec::new();
+            while !request.ends_with(b"\r\n\r\n") {
+                request.push(sock.read_u8().await.unwrap());
+            }
+            sock.write_all(
+                b"HTTP/1.1 200 OK\r\nContent-Length: 10\r\nConnection: close\r\n\r\nshort",
+            )
+            .await
+            .unwrap();
+            sock.shutdown().await.unwrap();
+        });
+
+        let (proxy, rx) = loopback_proxy().await;
+
+        let mut client = tokio::net::TcpStream::connect(proxy.addr()).await.unwrap();
+        let request = format!(
+            "GET http://{origin_addr}/short HTTP/1.1\r\nHost: {origin_addr}\r\nConnection: close\r\n\r\n"
+        );
+        client.write_all(request.as_bytes()).await.unwrap();
+        let mut response = String::new();
+        tokio::time::timeout(Duration::from_secs(5), client.read_to_string(&mut response))
+            .await
+            .unwrap()
+            .unwrap();
+        assert!(response.starts_with("HTTP/1.1 502"), "{response}");
+
+        let mut exchanges = std::iter::from_fn(|| rx.try_recv().ok()).filter_map(|event| {
+            if let ProxyEvent::Exchange(ex) = event {
+                Some(ex)
+            } else {
+                None
+            }
+        });
+        let pending = exchanges.next().expect("pending exchange");
+        assert!(!pending.completed);
+        let failed = exchanges.next().expect("completed exchange");
+        assert_eq!(failed.id, pending.id);
+        assert_eq!(failed.uuid, pending.uuid);
+        assert!(failed.completed);
+        assert_eq!(failed.status, Some(502));
+        assert_eq!(failed.path, "/short");
+        assert_eq!(failed.protocol, pending.protocol);
+        let error = failed.error.as_deref().expect("body read error");
+        assert!(error.starts_with("Read upstream body: "));
+        assert!(response.contains(error));
+        assert_eq!(failed.response_body.bytes, error.as_bytes());
     }
 
     #[tokio::test]
@@ -1910,7 +2101,10 @@ mod tests {
         );
         client.write_all(raw_req.as_bytes()).await.unwrap();
         let mut resp_bytes = Vec::new();
-        client.read_to_end(&mut resp_bytes).await.unwrap();
+        tokio::time::timeout(Duration::from_secs(5), client.read_to_end(&mut resp_bytes))
+            .await
+            .unwrap()
+            .unwrap();
         let header_end = resp_bytes
             .windows(4)
             .position(|w| w == b"\r\n\r\n")
@@ -1929,6 +2123,7 @@ mod tests {
             }
         }
         let ex = completed.expect("should emit completed streamed exchange");
+        assert_eq!(ex.error, None);
         assert_eq!(ex.response_body.total_len, payload_len);
     }
 }
