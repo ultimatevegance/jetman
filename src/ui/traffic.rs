@@ -4,9 +4,9 @@ use gpui_kit::{
     component::tooltip::Tooltip,
 };
 use jetman_core::{
-    DecodedJwt, DecodedProtobufPayload, FormField, KeyValue, MediaKind, ParsedGraphQl,
-    ParsedSetCookie, SortColumn, SortOrder, SortSpec, decode_grpc_or_protobuf, extract_jwts,
-    format_bytes, format_duration, format_time_local, inspect_media, parse_form_body,
+    AppBucket, DecodedJwt, DecodedProtobufPayload, DomainBucket, FormField, KeyValue, MediaKind,
+    ParsedGraphQl, ParsedSetCookie, SortColumn, SortOrder, SortSpec, decode_grpc_or_protobuf,
+    extract_jwts, format_bytes, format_duration, format_time_local, inspect_media, parse_form_body,
     parse_graphql, parse_query_params, parse_request_cookies, parse_set_cookies, parse_sse_stream,
     suggested_body_filename,
 };
@@ -43,6 +43,58 @@ impl TrafficLayout {
             workbench,
             inspector,
         }
+    }
+}
+
+enum TreeRows {
+    Domains(Vec<DomainBucket>),
+    Apps(Vec<AppBucket>),
+}
+
+#[derive(IntoElement)]
+struct TreeList {
+    rows: TreeRows,
+    view: Entity<JetMan>,
+    palette: Palette,
+}
+
+impl RenderOnce for TreeList {
+    fn render(self, window: &mut Window, cx: &mut App) -> impl IntoElement {
+        // Keep both handles alive while switching between the two lists.
+        let handles = window.use_keyed_state("tree-scroll", cx, |_, _| {
+            (
+                UniformListScrollHandle::new(),
+                UniformListScrollHandle::new(),
+            )
+        });
+        let (domains, apps) = handles.read(cx);
+        let (id, len, scroll) = match &self.rows {
+            TreeRows::Domains(rows) => ("domain-rows", rows.len(), domains),
+            TreeRows::Apps(rows) => ("app-rows", rows.len(), apps),
+        };
+        let list = uniform_list(id, len, move |range, _, cx| {
+            self.view.update(cx, |app, cx| {
+                range
+                    .map(|i| app.tree_row(&self.rows, i, self.palette, cx))
+                    .collect()
+            })
+        })
+        .track_scroll(scroll)
+        .size_full();
+
+        col()
+            .id("domain-tree")
+            .relative()
+            .flex_1()
+            .w_full()
+            .min_h_0()
+            .when(len > 0, |s| {
+                s.child(list).child(
+                    Scrollbar::vertical(scroll)
+                        .viewport_from_layout()
+                        .mode(ScrollbarMode::Hover),
+                )
+            })
     }
 }
 
@@ -272,157 +324,10 @@ impl JetMan {
                 }))
         };
 
-        let mut tree_list = col().gap(px(2.));
-        match self.tree_mode {
-            TreeMode::Domains => {
-                for bucket in domains {
-                    let host = bucket.host.clone();
-                    let host_pin = host.clone();
-                    let selected = self.facet_filter.has_host(&host);
-                    let hint = i18n::tf("filter.host_hint", &[("host", &host)]);
-                    tree_list = tree_list.child(
-                        row()
-                            .h(px(27.))
-                            .px(px(6.))
-                            .gap(px(6.))
-                            .rounded(px(p.radius.row))
-                            .when(selected, |s| s.bg(p.tint))
-                            .when(!selected, |s| s.hover(move |s| s.bg(p.hover)))
-                            .child(
-                                p.hit(
-                                    SharedString::from(format!("pin-host-{host}")),
-                                    i18n::t("tree.pin_host"),
-                                )
-                                .size(px(18.))
-                                .justify_center()
-                                .rounded(px(4.))
-                                .child(icon(
-                                    Icon::Pin,
-                                    12.,
-                                    if bucket.pinned {
-                                        p.amber
-                                    } else {
-                                        p.muted.alpha(0.45)
-                                    },
-                                ))
-                                .on_click(cx.listener(
-                                    move |app, _, _, cx| {
-                                        cx.stop_propagation();
-                                        app.store.toggle_pin_host(&host_pin);
-                                        app.rebuild_filter(cx);
-                                        cx.notify();
-                                    },
-                                )),
-                            )
-                            .child(
-                                p.hit(SharedString::from(format!("host-sel-{host}")), host.clone())
-                                    .aria_selected(selected)
-                                    .tooltip(move |w, cx| Tooltip::new(hint.clone()).build(w, cx))
-                                    .flex_1()
-                                    .min_w_0()
-                                    .gap(px(5.))
-                                    .child(
-                                        text(
-                                            host.clone(),
-                                            12.,
-                                            if selected { p.ink } else { p.dim },
-                                        )
-                                        .truncate()
-                                        .min_w_0()
-                                        .flex_1(),
-                                    )
-                                    .when(bucket.has_mutations, |s| s.child(dot(p.amber, 5.)))
-                                    .when(bucket.has_errors, |s| s.child(dot(p.red, 5.)))
-                                    .child(mono(bucket.count.to_string(), 10.5, p.muted))
-                                    .on_click(cx.listener(move |app, e: &ClickEvent, _, cx| {
-                                        let mods = e.modifiers();
-                                        let multi = mods.shift || mods.platform || mods.control;
-                                        app.select_tree_host(&host, multi, cx);
-                                    })),
-                            ),
-                    );
-                }
-            }
-            TreeMode::Apps => {
-                for bucket in apps {
-                    let app_name = bucket.app.clone();
-                    let app_pin = app_name.clone();
-                    let selected = self.selected_app.as_deref() == Some(app_name.as_str());
-                    let glyph = app_glyph(&app_name);
-                    tree_list = tree_list.child(
-                        row()
-                            .h(px(27.))
-                            .px(px(6.))
-                            .gap(px(5.))
-                            .rounded(px(p.radius.row))
-                            .when(selected, |s| s.bg(p.tint))
-                            .when(!selected, |s| s.hover(move |s| s.bg(p.hover)))
-                            .child(
-                                p.hit(
-                                    SharedString::from(format!("pin-app-{app_name}")),
-                                    i18n::t("tree.pin_app"),
-                                )
-                                .size(px(18.))
-                                .justify_center()
-                                .rounded(px(4.))
-                                .child(icon(
-                                    Icon::Pin,
-                                    12.,
-                                    if bucket.pinned {
-                                        p.amber
-                                    } else {
-                                        p.muted.alpha(0.45)
-                                    },
-                                ))
-                                .on_click(cx.listener(
-                                    move |app, _, _, cx| {
-                                        cx.stop_propagation();
-                                        app.store.toggle_pin_app(&app_pin);
-                                        app.rebuild_filter(cx);
-                                        cx.notify();
-                                    },
-                                )),
-                            )
-                            .child(
-                                p.hit(
-                                    SharedString::from(format!("app-sel-{app_name}")),
-                                    app_name.clone(),
-                                )
-                                .aria_selected(selected)
-                                .flex_1()
-                                .min_w_0()
-                                .gap(px(5.))
-                                .child(icon(glyph, 13., if selected { p.blue } else { p.muted }))
-                                .child(
-                                    text(
-                                        app_name.clone(),
-                                        12.,
-                                        if selected { p.ink } else { p.dim },
-                                    )
-                                    .truncate()
-                                    .min_w_0()
-                                    .flex_1(),
-                                )
-                                .when(bucket.has_mutations, |s| s.child(dot(p.amber, 5.)))
-                                .when(bucket.has_errors, |s| s.child(dot(p.red, 5.)))
-                                .child(mono(bucket.count.to_string(), 10.5, p.muted))
-                                .on_click(cx.listener(
-                                    move |app, _, _, cx| {
-                                        app.selected_app = if app.selected_app.as_deref()
-                                            == Some(app_name.as_str())
-                                        {
-                                            None
-                                        } else {
-                                            Some(app_name.clone())
-                                        };
-                                        app.filters_changed(cx);
-                                    },
-                                )),
-                            ),
-                    );
-                }
-            }
-        }
+        let rows = match self.tree_mode {
+            TreeMode::Domains => TreeRows::Domains(domains),
+            TreeMode::Apps => TreeRows::Apps(apps),
+        };
 
         col()
             .w(px(width))
@@ -474,7 +379,110 @@ impl JetMan {
                     ))
                     .child(mode_pill(TreeMode::Apps, i18n::t("tree.apps"), app_count)),
             )
-            .child(scroll("domain-tree").child(tree_list))
+            .child(TreeList {
+                rows,
+                view: cx.entity(),
+                palette: p,
+            })
+    }
+
+    fn tree_row(&self, rows: &TreeRows, i: usize, p: Palette, cx: &Context<Self>) -> Div {
+        let (name, pinned, mutations, errors, count) = match rows {
+            TreeRows::Domains(rows) => {
+                let b = &rows[i];
+                (&b.host, b.pinned, b.has_mutations, b.has_errors, b.count)
+            }
+            TreeRows::Apps(rows) => {
+                let b = &rows[i];
+                (&b.app, b.pinned, b.has_mutations, b.has_errors, b.count)
+            }
+        };
+        let is_host = matches!(rows, TreeRows::Domains(_));
+        let (pin_id, pin_label, select_id, selected) = if is_host {
+            (
+                format!("pin-host-{name}"),
+                i18n::t("tree.pin_host"),
+                format!("host-sel-{name}"),
+                self.facet_filter.has_host(name),
+            )
+        } else {
+            (
+                format!("pin-app-{name}"),
+                i18n::t("tree.pin_app"),
+                format!("app-sel-{name}"),
+                self.selected_app.as_ref() == Some(name),
+            )
+        };
+        let pin_name = name.clone();
+        let pin = p
+            .hit(SharedString::from(pin_id), pin_label)
+            .size(px(18.))
+            .justify_center()
+            .rounded(px(4.))
+            .child(icon(
+                Icon::Pin,
+                12.,
+                if pinned { p.amber } else { p.muted.alpha(0.45) },
+            ))
+            .on_click(cx.listener(move |app, _, _, cx| {
+                cx.stop_propagation();
+                if is_host {
+                    app.store.toggle_pin_host(&pin_name);
+                } else {
+                    app.store.toggle_pin_app(&pin_name);
+                }
+                app.rebuild_filter(cx);
+                cx.notify();
+            }));
+        let name = name.clone();
+        let select = p
+            .hit(SharedString::from(select_id), name.clone())
+            .aria_selected(selected)
+            .flex_1()
+            .min_w_0()
+            .gap(px(5.))
+            .when(is_host, |s| {
+                let hint = i18n::tf("filter.host_hint", &[("host", &name)]);
+                s.tooltip(move |w, cx| Tooltip::new(hint.clone()).build(w, cx))
+            })
+            .when(!is_host, |s| {
+                s.child(icon(
+                    app_glyph(&name),
+                    13.,
+                    if selected { p.blue } else { p.muted },
+                ))
+            })
+            .child(
+                text(name.clone(), 12., if selected { p.ink } else { p.dim })
+                    .truncate()
+                    .min_w_0()
+                    .flex_1(),
+            )
+            .when(mutations, |s| s.child(dot(p.amber, 5.)))
+            .when(errors, |s| s.child(dot(p.red, 5.)))
+            .child(mono(count.to_string(), 10.5, p.muted))
+            .on_click(cx.listener(move |app, e: &ClickEvent, _, cx| {
+                if is_host {
+                    let mods = e.modifiers();
+                    app.select_tree_host(&name, mods.shift || mods.platform || mods.control, cx);
+                } else {
+                    app.selected_app =
+                        (app.selected_app.as_ref() != Some(&name)).then(|| name.clone());
+                    app.filters_changed(cx);
+                }
+            }));
+
+        div().h(px(29.)).w_full().child(
+            row()
+                .h(px(27.))
+                .px(px(6.))
+                .gap(px(if is_host { 6. } else { 5. }))
+                .rounded(px(p.radius.row))
+                .when(selected, |s| s.bg(p.tint))
+                .when(!selected, |s| s.hover(move |s| s.bg(p.hover)))
+                .child(pin)
+                .child(select),
+        )
     }
 
     #[allow(clippy::too_many_arguments)]

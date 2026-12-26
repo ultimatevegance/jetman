@@ -305,6 +305,7 @@ def exercise_restore(binary):
     exchanges = [
         dict(id=i, uuid=f"10000000-0000-4000-8000-{i:012d}", started_at=stamp,
              method="GET", scheme="https", host=f"saved-{i:03d}.test", port=443,
+             client_app=f"Client-{i:03d}",
              path="/saved", protocol="http2", decrypted=True, status=200,
              request_headers=[], response_headers=[], request_body=body,
              response_body=body, timing={}, mutations=[], completed=True)
@@ -316,11 +317,31 @@ def exercise_restore(binary):
             label = send("find id:traffic-count")["elements"][0]["label"]
             assert label == f"{shown} / {total} reqs", label
 
+        def scroll_to_last(first_id, last_id):
+            # Offscreen rows should be created only when scrolled into view.
+            assert send(f"find id:{last_id}")["count"] == 0
+            first = send(f"find id:{first_id}")["elements"][0]["bounds"]
+            send(f"scroll {int(first['x'] + 10)} {int(first['y'] + 10)} 0 -3500")
+            send("frame 3")
+            assert send(f"find id:{last_id}")["count"] == 1
+
         count(100, 100)
+        scroll_to_last("host-sel-saved-001.test", "host-sel-saved-100.test")
+        send("click id:host-sel-saved-100.test")
+        send("click id:host-sel-saved-099.test mods=shift")
+        count(2, 100)
+        send("click id:tmode-Apps")
+        scroll_to_last("app-sel-Client-001", "app-sel-Client-100")
+        send("click id:app-sel-Client-100")
+        count(1, 100)
+        send("click id:tmode-Domains")
+        assert send("find id:host-sel-saved-099.test")["elements"][0]["selected"]
+        send("click id:filter-clear-all")
+        count(100, 100)
+        print("PASS: virtual domain and app trees, independent scrolling and combined selection")
+
         send("click id:trigger-filter.host")
-        first = send("find id:filter-option-saved-001.test")["elements"][0]["bounds"]
-        send(f"scroll {int(first['x'] + 10)} {int(first['y'] + 10)} 0 -3500")
-        send("frame 3")
+        scroll_to_last("filter-option-saved-001.test", "filter-option-saved-100.test")
         send("click id:filter-option-saved-100.test")
         send('click label:"Search hosts"')
         send("type SAVED-001")

@@ -10,6 +10,7 @@ All notable changes to **JetMan** will be documented in this file.
 
 ### Fixed
 - **Traffic**: Keep the inspector on a visible request, honor secondary sort columns for equal timestamps, and allow horizontal scrolling in narrow split views.
+- **Domains and Apps**: Render only visible sidebar rows so large captures stay responsive when filtering.
 - **Repeat Advanced**: Keep the confirmed request even when a live update removes it from the filtered list.
 - **Sessions**: New captures and HAR imports keep their own rows when a saved session contains the same numeric IDs. Importing a later snapshot can complete a pending request.
 - **Proxy**: Finish requests already in progress when recording is paused. Mark incomplete responses and interrupted downloads as failed.
