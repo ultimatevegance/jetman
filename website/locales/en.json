@@ -1,6 +1,7 @@
 {
   "meta_title": "JetMan — Native Rust HTTP Debugger & Inspector",
   "meta_description": "GPU-accelerated HTTP/2, HTTPS, WSS, SSE, GraphQL, gRPC & MCP debugging proxy crafted in Rust and GPUI. Native Apple Silicon, Windows, and Linux.",
+  "nav_primary": "Main navigation",
   "nav_features": "Features",
   "nav_workflow": "Workflow",
   "nav_download": "Download",
@@ -13,7 +14,7 @@
   "hero_badge": "Open Source · Native Rust & GPUI · Apple Silicon Ready",
   "hero_title": "Inspect every packet at native GPU speed.",
   "hero_subtitle": "JetMan is a native Rust + GPUI HTTP/2, HTTPS, WebSocket, SSE, GraphQL, and gRPC debugging proxy built for developers who want Proxyman polish and Charles power with zero Electron bloat.",
-  "hero_cta_primary": "Download for Apple Silicon",
+  "hero_cta_primary": "Get JetMan",
   "hero_cta_sub": "macOS arm64 · Intel · Windows · Linux",
   "hero_cta_secondary": "View on GitHub",
   "preview_switch_label": "Product screenshots",
@@ -23,7 +24,7 @@
     {
       "id": "traffic",
       "label": "Traffic & Inspector",
-      "caption": "Multi-column sortable Traffic workbench with Domain/App process trees, foldable syntax-highlighted JSON & Table views, JWT/GraphQL/gRPC wire decoders, and zero-OOM streaming passthrough."
+      "caption": "Filter traffic by protocol, status, method, and host. Sort by multiple columns and inspect responses in JSON or table view."
     },
     {
       "id": "compose",
@@ -90,9 +91,10 @@
     "Inspect live HTTP/2 timing waterfalls, decoded JWTs, GraphQL operations, gRPC frames, and foldable JSON/Table bodies in real time.",
     "Attach a live Breakpoint, generate a Map Local mock in one click, or save a baseline to detect API regressions and schema drift automatically."
   ],
-  "download_title": "Native builds for every workstation.",
-  "download_subtitle": "First-class Apple Silicon (arm64) bundles alongside macOS Intel, Windows, and Linux builds.",
-  "download_all_releases": "Browse GitHub Releases & SHA256SUMS →",
+  "download_title": "Install JetMan",
+  "download_subtitle": "Build from source to try the latest changes. Packages and SHA256 checksums for tagged versions appear on GitHub Releases.",
+  "build_source": "Build from source →",
+  "build_source_url": "https://github.com/ultimatevegance/jetman#build-from-source",
   "downloads": [
     {
       "platform": "macOS (Apple Silicon)",
@@ -145,5 +147,6 @@
   ],
   "footer_copy": "JetMan · Open-source HTTP Debugger & Inspector crafted in Rust & GPUI.",
   "footer_releases": "Releases",
-  "footer_issues": "Issues"
+  "footer_issues": "Issues",
+  "footer_license": "GPL-3.0-only license"
 }

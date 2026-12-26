@@ -2,6 +2,18 @@
 
 All notable changes to **JetMan** will be documented in this file.
 
+## [Unreleased]
+
+### Added
+- **Traffic**: Multi-select filters for protocol, status, method, and host work alongside text queries and multi-column sorting. `Shift+Click` hosts in **Domains** to select several at once.
+- **Search**: `status:pending` finds requests awaiting a status code. `status:failed` finds connection and transfer errors, including streams interrupted after a successful HTTP status.
+
+### Fixed
+- **Traffic**: Keep the inspector on a visible request, honor secondary sort columns for equal timestamps, and allow horizontal scrolling in narrow split views.
+- **Repeat Advanced**: Keep the confirmed request even when a live update removes it from the filtered list.
+- **Sessions**: New captures and HAR imports keep their own rows when a saved session contains the same numeric IDs. Importing a later snapshot can complete a pending request.
+- **Proxy**: Finish requests already in progress when recording is paused. Mark incomplete responses and interrupted downloads as failed.
+
 ## [0.1.0] - 2026-12-26
 
 ### Added

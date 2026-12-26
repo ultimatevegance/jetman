@@ -26,7 +26,7 @@
       <img src="../assets/jetman.png" width="32" height="32" alt="JetMan">
       <span>JetMan</span>
     </a>
-    <nav aria-label="Primary">
+    <nav aria-label="주 메뉴">
       <a href="#features">주요 기능</a>
       <a href="#workflow">워크플로</a>
       <a href="#download">다운로드</a>
@@ -72,7 +72,7 @@
         <a class="primary" href="#download">
           <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3v12m0 0 4-4m-4 4-4-4M4 17v2a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-2"/></svg>
           <span>
-            Apple Silicon 버전 다운로드
+            JetMan 받기
             <small>macOS arm64 · Intel · Windows · Linux</small>
           </span>
         </a>
@@ -84,7 +84,7 @@
 
     <div class="preview">
       <div class="switch" role="group" aria-label="실제 앱 스크린샷">
-        <button type="button" data-shot="traffic" data-caption="다중 열 정렬, 도메인/앱 프로세스 트리, 접기 가능한 구문 강조 JSON 및 테이블 뷰, JWT/GraphQL/gRPC 디코더, 무제한 OOM 방지 스트리밍 전달을 지원합니다." aria-pressed="true">트래픽 &amp; 인스펙터</button>
+        <button type="button" data-shot="traffic" data-caption="프로토콜, 상태, 메서드, 호스트로 트래픽을 필터링하고 여러 열을 기준으로 정렬할 수 있습니다. 응답은 JSON이나 표로 확인할 수 있습니다." aria-pressed="true">트래픽 &amp; 인스펙터</button>
         <button type="button" data-shot="compose" data-caption="캡처된 요청을 즉시 편집·재전송하고 cURL을 불러오며 Pretty / Table / Raw / Hex 응답 검사와 동시 부하 테스트(P50/P95/Max)를 실행할 수 있습니다." aria-pressed="false">요청 작성기</button>
         <button type="button" data-shot="rules" data-caption="Git으로 관리되는 rules.jetman.toml을 통해 Map Local, Map Remote, 정규식 본문 치환, 헤더 주입, 스로틀링, 실시간 중단점과 Before → After 변경 추적을 제공합니다." aria-pressed="false">코드 기반 규칙 엔진</button>
         <button type="button" data-shot="mobile" data-caption="Wi-Fi QR 스캔 한 번으로 iOS .mobileconfig와 Android .crt 인증서를 설치해 실기기 HTTPS, WSS, SSE 트래픽을 모두 복호화합니다." aria-pressed="false">모바일 &amp; CA 인증서</button>
@@ -97,7 +97,7 @@
         </picture>
         <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5M11 8v6M8 11h6"/></svg>
       </button>
-      <p class="shot-caption">다중 열 정렬, 도메인/앱 프로세스 트리, 접기 가능한 구문 강조 JSON 및 테이블 뷰, JWT/GraphQL/gRPC 디코더, 무제한 OOM 방지 스트리밍 전달을 지원합니다.</p>
+      <p class="shot-caption">프로토콜, 상태, 메서드, 호스트로 트래픽을 필터링하고 여러 열을 기준으로 정렬할 수 있습니다. 응답은 JSON이나 표로 확인할 수 있습니다.</p>
       <div class="stack">
         <span class="pill">Rust + GPUI (120fps)</span>
         <span class="pill">HTTP/2 &amp; TLS 1.3 복호화</span>
@@ -138,9 +138,9 @@
 
     <section id="download">
       <div>
-        <h2>모든 개발 워크스테이션을 위한 네이티브 빌드.</h2>
-        <p>Apple Silicon (arm64) 우선 최적화를 비롯해 macOS Intel, Windows, Linux 빌드를 제공합니다.</p>
-        <a href="https://github.com/ultimatevegance/jetman/releases" target="_blank" rel="noopener">GitHub Releases 및 SHA256SUMS 보기 →</a>
+        <h2>JetMan 설치</h2>
+        <p>최신 기능을 사용하려면 소스에서 빌드하세요. 정식 버전의 설치 파일과 SHA256 체크섬은 GitHub Releases에 게시됩니다.</p>
+        <a href="https://github.com/ultimatevegance/jetman#build-from-source" target="_blank" rel="noopener">소스 빌드 가이드 보기 →</a>
       </div>
       <div>
         <div class="row"><strong>macOS (Apple Silicon)<small>네이티브 Metal GPU · M1 / M2 / M3 / M4 (.dmg &amp; .app.tar.gz)</small></strong><span>arm64</span><a href="https://github.com/ultimatevegance/jetman/releases" target="_blank" rel="noopener">Releases</a></div>
@@ -179,7 +179,7 @@
       <a href="https://github.com/ultimatevegance/jetman" target="_blank" rel="noopener">GitHub</a>
       <a href="https://github.com/ultimatevegance/jetman/releases" target="_blank" rel="noopener">릴리스</a>
       <a href="https://github.com/ultimatevegance/jetman/issues" target="_blank" rel="noopener">이슈</a>
-      <a href="https://github.com/ultimatevegance/jetman/blob/main/LICENSE" target="_blank" rel="noopener">MIT License</a>
+      <a href="https://github.com/ultimatevegance/jetman/blob/main/LICENSE" target="_blank" rel="noopener">GPL-3.0-only 라이선스</a>
     </div>
   </footer>
 

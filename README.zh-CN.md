@@ -7,12 +7,12 @@
 
 [![CI](https://github.com/ultimatevegance/jetman/actions/workflows/ci.yml/badge.svg)](https://github.com/ultimatevegance/jetman/actions/workflows/ci.yml)
 [![Pages](https://github.com/ultimatevegance/jetman/actions/workflows/pages.yml/badge.svg)](https://github.com/ultimatevegance/jetman/actions/workflows/pages.yml)
-[![License: MIT](https://img.shields.io/badge/License-MIT-blue.svg)](LICENSE)
+[![License: GPL-3.0-only](https://img.shields.io/badge/License-GPL--3.0--only-blue.svg)](LICENSE)
 
 一款基于 **Rust + GPUI**、采用 **HeroUI** 设计风格打造的原生高性能 **HTTP 调试与抓包工具**。全面吸收 **Proxyman** 的现代交互体验与 **Charles** 的深度调试能力，支持 HTTP/2 中间人解密、实时断点改包、Map Local、GraphQL / gRPC / JWT 自动解码、AI SSE 流式解析以及 iOS/Android 真机一键配证，并原生优化支持 **Apple Silicon (`arm64`)**。
 
 <p align="center">
-  <img src="docs/shots/traffic-dark-zh.png" alt="JetMan 流量工作台与 JSON/Table 检查器" width="100%">
+  <img src="docs/shots/traffic-dark-zh.png" alt="JetMan 流量筛选栏、请求列表与耗时瀑布图" width="100%">
 </p>
 
 ## 核心特性
@@ -24,6 +24,19 @@
 - **弱网模拟与上游代理级联**：内置 Wi-Fi / 4G LTE / 3G / 2G / 10% 丢包等全局弱网配置，支持 HTTP/HTTPS 与 **SOCKS5/SOCKS5h（含认证）** 上游级联，支持 SSL Pinning 域名绕过，并与 JetClash 等代理工具安全共存（退出或崩溃自动恢复系统代理）。
 - **iOS / Android 真机一键配证**：内置局域网配证门户与二维码，一键下载安装 Apple `.mobileconfig` 与 Android `.crt` 根证书，动态签发 365 天规范叶子证书。
 - **会话归档、并发重放与多语言**：支持 `.jman` 会话归档、HAR 1.2 导入导出、复制为 cURL / JS `fetch()` / Python `requests`、高并发 **Repeat Advanced** 压测统计（`Min/Avg/P50/P95/Max`）、接口基准 Schema 漂移对比、内置脱敏本地 **AI MCP Server**，以及 5 国语言即时热切换（`English`、`简体中文`、`繁體中文`、`日本語`、`한국어`）。
+
+### 筛选流量
+
+在 **流量抓包** 页面的 **排序** 下方，有四个支持多选的菜单。点击 **筛选** 可收起或展开它们：
+
+- **协议**：支持 HTTP/1.1、HTTP/2、WebSocket、SSE、GraphQL、gRPC、MCP 和 HTTPS 隧道。
+- **状态**：按状态码分组（1xx–5xx）、已捕获的具体状态码、等待中（`status:pending`）或失败（`status:failed`）筛选。
+- **方法**：选择常用请求方法或已捕获的自定义方法。
+- **域名**：搜索并选择要精确匹配的域名，也可在 **按域名** 列表中按住 `Shift` 点击多个域名。
+
+同一字段内匹配任一选项即可（或），不同字段的条件须同时满足（且）。例如，同时勾选 `POST` 和 `PUT`，选择 `4xx`，再输入 `path:/v1`，即可查看这两种方法在 `/v1` 路径下的客户端错误。点击 **清除筛选** 会保留已捕获的流量和当前排序。
+
+**等待中** 表示尚未收到响应状态码。**失败** 包含连接失败和传输中断。如果收到 HTTP `200` 后流式传输中断，列表会显示 `200!`，这条记录同时匹配 **失败** 和 **2xx**。
 
 <table>
   <tr>
@@ -40,14 +53,14 @@
 
 ## 下载安装
 
-前往 [GitHub Releases](https://github.com/ultimatevegance/jetman/releases) 下载对应平台的原生安装包（均附带 `SHA256SUMS`）：
+已发布版本的安装包和 `SHA256SUMS.txt` 校验文件见 [GitHub Releases](https://github.com/ultimatevegance/jetman/releases)。如需体验尚未发布的功能，可[从源码构建](#从源码构建)。
 
 | 平台 | 架构 | 安装包 |
 |---|---|---|
 | **macOS (Apple Silicon)** | `arm64` (M1 / M2 / M3 / M4) | `JetMan-v*-macos-arm64.dmg` / `.app.tar.gz` |
-| **macOS (Intel)** | `x86_64` | `JetMan-v*-macos-x86_64.dmg` / `.app.tar.gz` |
-| **Windows** | `x86_64` | `JetMan-v*-windows-x86_64.zip` |
-| **Linux** | `x86_64` | `JetMan-v*-linux-x86_64.tar.gz` |
+| **macOS (Intel)** | `x86_64` | `JetMan-v*-macos-x64.dmg` / `.app.tar.gz` |
+| **Windows** | `x86_64` | `JetMan-v*-windows-x64.zip` |
+| **Linux** | `x86_64` | `JetMan-v*-linux-x64.tar.gz` |
 
 ## 定向终端精准抓包
 
@@ -62,7 +75,7 @@ export HTTP_PROXY="http://127.0.0.1:8888" HTTPS_PROXY="http://127.0.0.1:8888" \
 
 ## 从源码构建
 
-需要 Rust `1.88+`（2024 edition）。
+需要 Rust `1.100+`（2024 edition）。
 
 ```bash
 git clone https://github.com/ultimatevegance/jetman.git
@@ -75,6 +88,13 @@ cargo run --release
 
 ```bash
 bash scripts/bundle-macos.sh
+```
+
+在 macOS 上使用 Python 3 验证原生流量界面。测试使用临时配置和本机 HTTP 服务，保留已有会话和系统代理设置。
+
+```bash
+cargo build --locked --features gpui-kit/driver
+python3 scripts/smoke-traffic.py
 ```
 
 ## Workspace 架构
@@ -90,4 +110,4 @@ bash scripts/bundle-macos.sh
 
 ## 开源协议
 
-[MIT](LICENSE)
+[GPL-3.0-only](LICENSE)

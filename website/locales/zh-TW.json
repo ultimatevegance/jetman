@@ -1,6 +1,7 @@
 {
   "meta_title": "JetMan — 原生 Rust + GPUI HTTP 封包除錯與檢查工具",
   "meta_description": "以 Rust 與 GPUI 打造的 GPU 加速專業 HTTP/2、HTTPS、WSS、SSE、GraphQL、gRPC 與 MCP 除錯代理工具，原生支援 Apple Silicon、Windows 與 Linux。",
+  "nav_primary": "主導覽",
   "nav_features": "核心特色",
   "nav_workflow": "工作流程",
   "nav_download": "下載",
@@ -13,7 +14,7 @@
   "hero_badge": "開源專案 · 原生 Rust & GPUI · 完整支援 Apple Silicon",
   "hero_title": "以原生 GPU 效能，透視每一條網路流量。",
   "hero_subtitle": "JetMan 是一款以 Rust 與 GPUI 打造的專業 HTTP/2、HTTPS、WebSocket、SSE、GraphQL 與 gRPC 除錯代理工具，結合 Proxyman 的質感與 Charles 的完整功能，告別 Electron 肥大負擔。",
-  "hero_cta_primary": "下載 Apple Silicon 版本",
+  "hero_cta_primary": "取得 JetMan",
   "hero_cta_sub": "macOS arm64 · Intel · Windows · Linux",
   "hero_cta_secondary": "瀏覽 GitHub 專案",
   "preview_switch_label": "介面實拍截圖",
@@ -23,7 +24,7 @@
     {
       "id": "traffic",
       "label": "流量與檢查器",
-      "caption": "支援多欄組合排序、網域與 App 行程樹、可折疊語法高亮 JSON / Table 檢視、JWT/GraphQL/gRPC 無 Schema 解碼與零 OOM 串流直通。"
+      "caption": "依通訊協定、狀態、方法和網域篩選流量，支援多欄排序，可在 JSON 或表格檢視中查看回應。"
     },
     {
       "id": "compose",
@@ -90,36 +91,37 @@
     "在多欄排序表格中即時檢視 HTTP/2 瀑布耗時、JWT、GraphQL、gRPC 訊框以及可折疊 JSON / Table 回應。",
     "一鍵設定即時斷點、建立 Map Local 模擬回應，或儲存基準工作階段自動追蹤 API 回歸與 Schema 漂移。"
   ],
-  "download_title": "全平台原生建置，開箱即用。",
-  "download_subtitle": "原生優化 Apple Silicon (arm64)，同時提供 macOS Intel、Windows 與 Linux 版本。",
-  "download_all_releases": "瀏覽 GitHub Releases 與 SHA256 校驗 →",
+  "download_title": "安裝 JetMan",
+  "download_subtitle": "從原始碼建置即可體驗最新功能。正式版本的安裝套件和 SHA256 校驗碼會公布在 GitHub Releases。",
+  "build_source": "查看原始碼建置指南 →",
+  "build_source_url": "https://github.com/ultimatevegance/jetman/blob/main/README.zh-CN.md#从源码构建",
   "downloads": [
     {
       "platform": "macOS (Apple Silicon)",
       "detail": "原生 Metal GPU 加速 · M1 / M2 / M3 / M4 (.dmg & .app.tar.gz)",
       "arch": "arm64",
-      "action": "前往下載",
+      "action": "查看版本",
       "href": "https://github.com/ultimatevegance/jetman/releases"
     },
     {
       "platform": "macOS (Intel)",
       "detail": "原生 macOS x86_64 封裝 (.dmg & .app.tar.gz)",
       "arch": "x86_64",
-      "action": "前往下載",
+      "action": "查看版本",
       "href": "https://github.com/ultimatevegance/jetman/releases"
     },
     {
       "platform": "Windows",
       "detail": "DirectX GPU 加速桌面執行檔 (.zip)",
       "arch": "x86_64",
-      "action": "前往下載",
+      "action": "查看版本",
       "href": "https://github.com/ultimatevegance/jetman/releases"
     },
     {
       "platform": "Linux",
       "detail": "Vulkan / Wayland & X11 桌面封裝 (.tar.gz)",
       "arch": "x86_64",
-      "action": "前往下載",
+      "action": "查看版本",
       "href": "https://github.com/ultimatevegance/jetman/releases"
     }
   ],
@@ -145,5 +147,6 @@
   ],
   "footer_copy": "JetMan · 以 Rust 與 GPUI 打造的開源專業 HTTP 除錯與檢查工具。",
   "footer_releases": "版本發布",
-  "footer_issues": "問題回報"
+  "footer_issues": "問題回報",
+  "footer_license": "GPL-3.0-only 授權條款"
 }

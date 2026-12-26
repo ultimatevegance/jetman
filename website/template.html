@@ -21,7 +21,7 @@
       <img src="{{root}}assets/jetman.png" width="32" height="32" alt="JetMan">
       <span>JetMan</span>
     </a>
-    <nav aria-label="Primary">
+    <nav aria-label="{{nav_primary}}">
       <a href="#features">{{nav_features}}</a>
       <a href="#workflow">{{nav_workflow}}</a>
       <a href="#download">{{nav_download}}</a>
@@ -115,7 +115,7 @@
       <div>
         <h2>{{download_title}}</h2>
         <p>{{download_subtitle}}</p>
-        <a href="https://github.com/ultimatevegance/jetman/releases" target="_blank" rel="noopener">{{download_all_releases}}</a>
+        <a href="{{build_source_url}}" target="_blank" rel="noopener">{{build_source}}</a>
       </div>
       <div>
         {{download_rows}}
@@ -148,7 +148,7 @@
       <a href="https://github.com/ultimatevegance/jetman" target="_blank" rel="noopener">GitHub</a>
       <a href="https://github.com/ultimatevegance/jetman/releases" target="_blank" rel="noopener">{{footer_releases}}</a>
       <a href="https://github.com/ultimatevegance/jetman/issues" target="_blank" rel="noopener">{{footer_issues}}</a>
-      <a href="https://github.com/ultimatevegance/jetman/blob/main/LICENSE" target="_blank" rel="noopener">MIT License</a>
+      <a href="https://github.com/ultimatevegance/jetman/blob/main/LICENSE" target="_blank" rel="noopener">{{footer_license}}</a>
     </div>
   </footer>
 

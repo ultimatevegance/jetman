@@ -26,7 +26,7 @@
       <img src="../assets/jetman.png" width="32" height="32" alt="JetMan">
       <span>JetMan</span>
     </a>
-    <nav aria-label="Primary">
+    <nav aria-label="主导航">
       <a href="#features">核心特性</a>
       <a href="#workflow">工作流</a>
       <a href="#download">下载</a>
@@ -72,7 +72,7 @@
         <a class="primary" href="#download">
           <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3v12m0 0 4-4m-4 4-4-4M4 17v2a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-2"/></svg>
           <span>
-            下载 Apple Silicon 版本
+            获取 JetMan
             <small>macOS arm64 · Intel · Windows · Linux</small>
           </span>
         </a>
@@ -84,7 +84,7 @@
 
     <div class="preview">
       <div class="switch" role="group" aria-label="界面实拍截图">
-        <button type="button" data-shot="traffic" data-caption="支持多列组合排序、域名与 App 进程树、可折叠语法高亮 JSON / Table 双模视图、JWT/GraphQL/gRPC 无 Schema 解码以及零 OOM 流式透传。" aria-pressed="true">流量与检查器</button>
+        <button type="button" data-shot="traffic" data-caption="按协议、状态、方法和域名筛选流量，支持多列排序，可在 JSON 或表格视图中查看响应。" aria-pressed="true">流量与检查器</button>
         <button type="button" data-shot="compose" data-caption="与抓包列表无缝联动，一键导入 cURL 编辑重发，完整支持 Pretty / Table / Raw / Hex 响应查看与多并发压力重放（P50/P95/Max 延迟统计）。" aria-pressed="false">请求构建器</button>
         <button type="button" data-shot="rules" data-caption="基于可提交 Git 的 rules.jetman.toml，驱动 Map Local、Map Remote、正则改写、Header 注入、限速以及实时交互式断点，并记录完整 Before → After 变更追踪。" aria-pressed="false">代码化规则引擎</button>
         <button type="button" data-shot="mobile" data-caption="局域网扫码即刻安装 Apple .mobileconfig 或 Android .crt 根证书，一次信任即可同时解密真机上的 HTTPS、WSS 与 SSE 流量。" aria-pressed="false">移动端与证书</button>
@@ -97,7 +97,7 @@
         </picture>
         <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5M11 8v6M8 11h6"/></svg>
       </button>
-      <p class="shot-caption">支持多列组合排序、域名与 App 进程树、可折叠语法高亮 JSON / Table 双模视图、JWT/GraphQL/gRPC 无 Schema 解码以及零 OOM 流式透传。</p>
+      <p class="shot-caption">按协议、状态、方法和域名筛选流量，支持多列排序，可在 JSON 或表格视图中查看响应。</p>
       <div class="stack">
         <span class="pill">Rust + GPUI (120fps)</span>
         <span class="pill">HTTP/2 &amp; TLS 1.3 解密</span>
@@ -138,15 +138,15 @@
 
     <section id="download">
       <div>
-        <h2>全平台原生编译，开箱即用。</h2>
-        <p>针对 Apple Silicon (M1–M4) 提供原生 arm64 优化构建，同时提供 Intel Mac、Windows 与 Linux 版本。</p>
-        <a href="https://github.com/ultimatevegance/jetman/releases" target="_blank" rel="noopener">查看所有 GitHub Releases 与 SHA256 校验 →</a>
+        <h2>安装 JetMan</h2>
+        <p>从源码构建即可体验最新功能。正式版本的安装包和 SHA256 校验文件会发布到 GitHub Releases。</p>
+        <a href="https://github.com/ultimatevegance/jetman/blob/main/README.zh-CN.md#从源码构建" target="_blank" rel="noopener">查看源码构建指南 →</a>
       </div>
       <div>
-        <div class="row"><strong>macOS (Apple Silicon)<small>原生 Metal GPU 加速 · M1 / M2 / M3 / M4 (.dmg &amp; .app.tar.gz)</small></strong><span>arm64</span><a href="https://github.com/ultimatevegance/jetman/releases" target="_blank" rel="noopener">前往下载</a></div>
-        <div class="row"><strong>macOS (Intel)<small>原生 macOS x86_64 安装包 (.dmg &amp; .app.tar.gz)</small></strong><span>x86_64</span><a href="https://github.com/ultimatevegance/jetman/releases" target="_blank" rel="noopener">前往下载</a></div>
-        <div class="row"><strong>Windows<small>DirectX GPU 加速桌面端压缩包 (.zip)</small></strong><span>x86_64</span><a href="https://github.com/ultimatevegance/jetman/releases" target="_blank" rel="noopener">前往下载</a></div>
-        <div class="row"><strong>Linux<small>Vulkan / Wayland &amp; X11 桌面端二进制 (.tar.gz)</small></strong><span>x86_64</span><a href="https://github.com/ultimatevegance/jetman/releases" target="_blank" rel="noopener">前往下载</a></div>
+        <div class="row"><strong>macOS (Apple Silicon)<small>原生 Metal GPU 加速 · M1 / M2 / M3 / M4 (.dmg &amp; .app.tar.gz)</small></strong><span>arm64</span><a href="https://github.com/ultimatevegance/jetman/releases" target="_blank" rel="noopener">查看版本</a></div>
+        <div class="row"><strong>macOS (Intel)<small>原生 macOS x86_64 安装包 (.dmg &amp; .app.tar.gz)</small></strong><span>x86_64</span><a href="https://github.com/ultimatevegance/jetman/releases" target="_blank" rel="noopener">查看版本</a></div>
+        <div class="row"><strong>Windows<small>DirectX GPU 加速桌面端压缩包 (.zip)</small></strong><span>x86_64</span><a href="https://github.com/ultimatevegance/jetman/releases" target="_blank" rel="noopener">查看版本</a></div>
+        <div class="row"><strong>Linux<small>Vulkan / Wayland &amp; X11 桌面端二进制 (.tar.gz)</small></strong><span>x86_64</span><a href="https://github.com/ultimatevegance/jetman/releases" target="_blank" rel="noopener">查看版本</a></div>
       </div>
     </section>
 
@@ -179,7 +179,7 @@
       <a href="https://github.com/ultimatevegance/jetman" target="_blank" rel="noopener">GitHub</a>
       <a href="https://github.com/ultimatevegance/jetman/releases" target="_blank" rel="noopener">版本发布</a>
       <a href="https://github.com/ultimatevegance/jetman/issues" target="_blank" rel="noopener">问题反馈</a>
-      <a href="https://github.com/ultimatevegance/jetman/blob/main/LICENSE" target="_blank" rel="noopener">MIT License</a>
+      <a href="https://github.com/ultimatevegance/jetman/blob/main/LICENSE" target="_blank" rel="noopener">GPL-3.0-only 许可证</a>
     </div>
   </footer>
 

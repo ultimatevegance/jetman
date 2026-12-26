@@ -3,6 +3,7 @@
   "meta_description": "Rust と GPUI で構築された GPU アクセラレーション対応の HTTP/2・HTTPS・WSS・SSE・GraphQL・gRPC・MCP プロキシデバッガー。Apple Silicon・Windows・Linux 対応。",
   "nav_features": "機能",
   "nav_workflow": "ワークフロー",
+  "nav_primary": "メインナビゲーション",
   "nav_download": "ダウンロード",
   "nav_faq": "FAQ",
   "label_language": "言語",
@@ -13,7 +14,7 @@
   "hero_badge": "オープンソース · Rust & GPUI · Apple Silicon ネイティブ対応",
   "hero_title": "あらゆる通信を、ネイティブ GPU 速度で可視化。",
   "hero_subtitle": "JetMan は Rust と GPUI で構築された高速な HTTP/2・HTTPS・WebSocket・SSE・GraphQL・gRPC デバッグプロキシです。Proxyman の洗練さと Charles の多機能性を、Electron なしの軽快さで実現します。",
-  "hero_cta_primary": "Apple Silicon 版をダウンロード",
+  "hero_cta_primary": "JetMan を入手",
   "hero_cta_sub": "macOS arm64 · Intel · Windows · Linux",
   "hero_cta_secondary": "GitHub で見る",
   "preview_switch_label": "スクリーンショット",
@@ -23,7 +24,7 @@
     {
       "id": "traffic",
       "label": "トラフィック＆解析",
-      "caption": "複数列ソート対応テーブル、ドメイン/アプリプロセスツリー、折りたたみ可能な JSON・テーブル表示、JWT/GraphQL/gRPC デコーダー、ゼロ OOM ストリーミング転送を搭載。"
+      "caption": "プロトコル、ステータス、メソッド、ホストでトラフィックを絞り込み、複数列で並べ替えられます。レスポンスは JSON または表形式で確認できます。"
     },
     {
       "id": "compose",
@@ -90,9 +91,10 @@
     "HTTP/2 ウォーターフォール、JWT、GraphQL、gRPC フレーム、折りたたみ可能な JSON / Table ビューでリアルタイムに詳細を確認します。",
     "ブレークポイントでの書き換え、ワンクリック Map Local モック作成、ベースライン保存による API スキーマドリフト検出までを一気通貫で行えます。"
   ],
-  "download_title": "主要 OS 向けネイティブビルド。",
-  "download_subtitle": "Apple Silicon (arm64) を筆頭に、Intel Mac・Windows・Linux 向けバイナリを提供します。",
-  "download_all_releases": "GitHub Releases と SHA256SUMS を確認 →",
+  "download_title": "JetMan のインストール",
+  "download_subtitle": "最新機能を試すには、ソースからビルドしてください。各リリースのパッケージと SHA256 チェックサムは GitHub Releases で公開されます。",
+  "build_source": "ソースからビルドする手順 →",
+  "build_source_url": "https://github.com/ultimatevegance/jetman#build-from-source",
   "downloads": [
     {
       "platform": "macOS (Apple Silicon)",
@@ -145,5 +147,6 @@
   ],
   "footer_copy": "JetMan · Rust と GPUI で作られたオープンソース HTTP デバッガー＆インスペクター。",
   "footer_releases": "リリース",
-  "footer_issues": "課題報告"
+  "footer_issues": "課題報告",
+  "footer_license": "GPL-3.0-only ライセンス"
 }
