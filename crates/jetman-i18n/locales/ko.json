@@ -7,7 +7,7 @@
   "nav.compare": "비교",
   "nav.mobile": "모바일 및 CA",
   "nav.settings": "설정",
-  "header.search_placeholder": "필터: status:>=400 method:POST host:api proto:graphql",
+  "header.search_placeholder": "필터: host, status:>=400, method:POST",
   "header.split_side": "좌우 분할",
   "header.split_bottom": "상하 분할",
   "header.import": "HAR / cURL 가져오기 (⌘I)",

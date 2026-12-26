@@ -52,9 +52,13 @@ fn resolve_loopback_process(local_port: u16) -> Option<String> {
         return None;
     }
     let text = String::from_utf8_lossy(&output.stdout);
+    let my_pid_token = format!("pid={},", std::process::id());
     for line in text.lines() {
         if let Some(idx) = line.find("users:((\"") {
             let rest = &line[idx + 9..];
+            if rest.contains(&my_pid_token) {
+                continue;
+            }
             if let Some(end) = rest.find('"') {
                 let name = &rest[..end];
                 if !name.eq_ignore_ascii_case("jetman") {

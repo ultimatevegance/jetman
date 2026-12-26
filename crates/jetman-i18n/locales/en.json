@@ -7,7 +7,7 @@
   "nav.compare": "Compare",
   "nav.mobile": "Mobile & CA",
   "nav.settings": "Settings",
-  "header.search_placeholder": "Filter: status:>=400 method:POST host:api proto:graphql",
+  "header.search_placeholder": "Filter: host, status:>=400, method:POST",
   "header.split_side": "Side",
   "header.split_bottom": "Bottom",
   "header.import": "Import HAR / cURL (⌘I)",

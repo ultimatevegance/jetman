@@ -7,7 +7,7 @@
   "nav.compare": "会话对比",
   "nav.mobile": "移动端与证书",
   "nav.settings": "偏好设置",
-  "header.search_placeholder": "过滤：status:>=400 method:POST host:api proto:graphql",
+  "header.search_placeholder": "过滤：域名、status:>=400、method:POST",
   "header.split_side": "左右分栏",
   "header.split_bottom": "上下分栏",
   "header.import": "导入 HAR / cURL (⌘I)",

@@ -244,44 +244,55 @@ impl JetMan {
                     .flex()
                     .items_center()
                     .h_full()
-                    .min_w(px(84.))
+                    .flex_shrink_0()
                     .child(strong(self.page.label(), 14., p.ink)),
             )
-            // Structured filter bar on Traffic page
-            .when(self.page == Page::Traffic, |s| {
-                s.child(
-                    row()
-                        .id("traffic-search")
-                        .flex_1()
-                        .max_w(px(520.))
-                        .h(px(30.))
-                        .px(px(10.))
-                        .gap(px(6.))
-                        .rounded(px(p.radius.pill))
-                        .bg(p.soft)
-                        .border_1()
-                        .border_color(p.edge)
-                        .child(icon(Icon::Search, 14., p.muted))
-                        .child(
-                            div().flex_1().min_w_0().child(
-                                Input::new(&self.search)
-                                    .aria_label("Filter traffic")
-                                    .appearance(false)
-                                    .text_size(px(12.5)),
-                            ),
+            // Structured filter bar on Traffic page (shares a single flex_1 drag region so it never gets squeezed 50/50)
+            .child(
+                drag_bar()
+                    .flex()
+                    .items_center()
+                    .flex_1()
+                    .min_w_0()
+                    .h_full()
+                    .when(self.page == Page::Traffic, |s| {
+                        s.child(
+                            row()
+                                .id("traffic-search")
+                                .w_full()
+                                .max_w(px(540.))
+                                .min_w(px(160.))
+                                .h(px(30.))
+                                .px(px(10.))
+                                .gap(px(6.))
+                                .rounded(px(p.radius.pill))
+                                .bg(p.soft)
+                                .border_1()
+                                .border_color(p.edge)
+                                .overflow_hidden()
+                                .occlude()
+                                .child(icon(Icon::Search, 14., p.muted))
+                                .child(
+                                    div().flex_1().min_w_0().overflow_hidden().child(
+                                        Input::new(&self.search)
+                                            .aria_label(i18n::t("header.search_placeholder"))
+                                            .appearance(false)
+                                            .text_size(px(12.5)),
+                                    ),
+                                )
+                                .when(!query.is_empty(), |s| {
+                                    s.child(
+                                        tool("clear-search", "Clear filter", Icon::X, p)
+                                            .size(px(22.))
+                                            .on_click(cx.listener(|app, _, w, cx| {
+                                                app.search
+                                                    .update(cx, |s, cx| s.set_value("", w, cx));
+                                            })),
+                                    )
+                                }),
                         )
-                        .when(!query.is_empty(), |s| {
-                            s.child(
-                                tool("clear-search", "Clear filter", Icon::X, p)
-                                    .size(px(22.))
-                                    .on_click(cx.listener(|app, _, w, cx| {
-                                        app.search.update(cx, |s, cx| s.set_value("", w, cx));
-                                    })),
-                            )
-                        }),
-                )
-            })
-            .child(drag_bar().flex_1().h_full())
+                    }),
+            )
             // Pending Breakpoint Indicator
             .when(!self.pending_breakpoints.is_empty(), |s| {
                 let count = self.pending_breakpoints.len();
