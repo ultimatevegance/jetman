@@ -100,37 +100,30 @@
     "JetMan でそのリクエストを選び、ステータス、所要時間、レスポンス本文を確認します。"
   ],
   "download_title": "JetMan を入手",
-  "download_subtitle": "現在はソースからビルドしてください。パッケージと SHA256 チェックサムは準備が整い次第、GitHub Releases で公開します。",
+  "download_subtitle": "お使いの環境に合ったパッケージをダウンロードしてください。macOS 版はアドホック署名済みですが、Apple の公証は受けていません。",
+  "release_notes": "リリースノート",
   "build_source": "ソースからビルドする",
   "build_source_url": "https://github.com/ultimatevegance/jetman#build-from-source",
   "downloads": [
     {
       "platform": "macOS (Apple Silicon)",
-      "detail": "Metal · .dmg / .app.tar.gz",
-      "arch": "arm64",
-      "action": "リリース",
-      "href": "https://github.com/ultimatevegance/jetman/releases"
+      "detail": "Metal · .dmg",
+      "arch": "arm64"
     },
     {
       "platform": "macOS (Intel)",
-      "detail": "Metal · .dmg / .app.tar.gz",
-      "arch": "x86_64",
-      "action": "リリース",
-      "href": "https://github.com/ultimatevegance/jetman/releases"
+      "detail": "Metal · .dmg",
+      "arch": "x86_64"
     },
     {
       "platform": "Windows",
       "detail": "DirectX · .zip",
-      "arch": "x86_64",
-      "action": "リリース",
-      "href": "https://github.com/ultimatevegance/jetman/releases"
+      "arch": "x86_64"
     },
     {
       "platform": "Linux",
       "detail": "Wayland / X11 · .tar.gz",
-      "arch": "x86_64",
-      "action": "リリース",
-      "href": "https://github.com/ultimatevegance/jetman/releases"
+      "arch": "x86_64"
     }
   ],
   "faq_title": "よくある質問",

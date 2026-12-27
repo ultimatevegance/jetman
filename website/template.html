@@ -162,7 +162,11 @@
       <div>
         <h2>{{download_title}}</h2>
         <p class="subhead">{{download_subtitle}}</p>
-        <a class="button primary" href="{{build_source_url}}" target="_blank" rel="noopener">{{icon:code}}{{build_source}}</a>
+        <a class="button primary" href="{{release_url}}" target="_blank" rel="noopener">{{icon:github-logo}}{{release_tag}} {{release_notes}}</a>
+        <div class="release-links">
+          <a class="text-link" href="{{checksums_url}}">SHA256SUMS.txt{{icon:download-simple}}</a>
+          <a class="text-link" href="{{build_source_url}}" target="_blank" rel="noopener">{{build_source}}{{icon:arrow-up-right}}</a>
+        </div>
       </div>
       <ul class="platforms">
         {{download_rows}}

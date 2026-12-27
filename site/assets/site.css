@@ -744,11 +744,14 @@ h3 { font-size: 1.23rem; line-height: 1.4; letter-spacing: -.018em }
 }
 .text-link { color: var(--accent); white-space: normal }
 .text-link .icon, .release .icon, nav .icon { transition: transform .25s var(--ease) }
-.text-link:hover .icon, .platforms a:hover .release .icon, nav a:hover .icon { transform: translate(2px, -2px) }
+.text-link:hover .icon, nav a:hover .icon { transform: translate(2px, -2px) }
 
 /* Platforms, support and footer */
 .download { grid-template-columns: 36fr 56fr; align-items: center }
-.download .button { margin-top: 30px }
+.download .button { margin-top: 24px }
+.release-links { display: flex; flex-wrap: wrap; gap: 0 22px; margin-top: 12px; font-size: .9rem }
+.release-links .text-link { min-height: 40px; gap: 6px }
+.release-links .text-link:first-child:hover .icon, .platforms a:hover .release .icon { transform: translateY(2px) }
 .platforms li + li { border-top: 1px solid var(--line) }
 .platforms a {
   display: grid;

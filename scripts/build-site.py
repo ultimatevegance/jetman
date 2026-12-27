@@ -21,6 +21,9 @@ LOCALES_DIR = ROOT / "website" / "locales"
 TEMPLATE_PATH = ROOT / "website" / "template.html"
 SITE_DIR = ROOT / "site"
 CANONICAL_ROOT = "https://ultimatevegance.github.io/jetman/"
+RELEASE_TAG = "v0.1.0"
+RELEASES_URL = "https://github.com/ultimatevegance/jetman/releases"
+DOWNLOAD_URL = f"{RELEASES_URL}/download/{RELEASE_TAG}"
 
 LOCALES = [
     ("en", "English", "en"),
@@ -41,7 +44,12 @@ FEATURE_ICONS = (
     "wave-sine", "hard-drives", "brackets-curly",
     "clock-counter-clockwise", "device-mobile", "git-diff",
 )
-PLATFORM_ICONS = ("apple-logo", "apple-logo", "windows-logo", "linux-logo")
+PLATFORM_ASSETS = (
+    ("apple-logo", "macos-arm64.dmg"),
+    ("apple-logo", "macos-x64.dmg"),
+    ("windows-logo", "windows-x64.zip"),
+    ("linux-logo", "linux-x64.tar.gz"),
+)
 
 
 def check_assets() -> None:
@@ -84,7 +92,7 @@ def load_catalogs() -> dict[str, dict]:
         if [shot["id"] for shot in data["shots"]] != list(SHOT_ICONS):
             raise SystemExit(f"Unexpected screenshot IDs or order in `{code}`")
         if (len(data["features"]) != len(FEATURE_ICONS)
-                or len(data["downloads"]) != len(PLATFORM_ICONS)):
+                or len(data["downloads"]) != len(PLATFORM_ASSETS)):
             raise SystemExit(f"Feature or platform icon count mismatch in `{code}`")
         for list_key in ("shots", "features", "workflow_steps", "downloads", "faqs"):
             if len(data[list_key]) != len(baseline[list_key]):
@@ -170,13 +178,13 @@ def render_page(
     )
 
     download_rows = "\n          ".join(
-        f'<li><a href="{esc(row["href"])}" target="_blank" rel="noopener">'
-        f'{icon(PLATFORM_ICONS[i])}'
+        f'<li><a href="{DOWNLOAD_URL}/JetMan-{RELEASE_TAG}-{suffix}">'
+        f'{icon(platform_icon)}'
         f'<span><strong>{esc(row["platform"])}</strong><small>{esc(row["detail"])}</small></span>'
         f'<code>{esc(row["arch"])}</code>'
-        f'<span class="release">{esc(row["action"])}{icon("arrow-up-right")}</span>'
+        f'<span class="release">{esc(data["nav_download"])}{icon("download-simple")}</span>'
         f'</a></li>'
-        for i, row in enumerate(data["downloads"])
+        for row, (platform_icon, suffix) in zip(data["downloads"], PLATFORM_ASSETS)
     )
 
     faq_items = "\n          ".join(
@@ -203,6 +211,9 @@ def render_page(
         "feature_list": feature_list,
         "timing_rows": timing_rows(data["timing_download"]),
         "workflow_steps": workflow_steps,
+        "release_tag": RELEASE_TAG,
+        "release_url": f"{RELEASES_URL}/tag/{RELEASE_TAG}",
+        "checksums_url": f"{DOWNLOAD_URL}/SHA256SUMS.txt",
         "download_rows": download_rows,
         "faq_items": faq_items,
     }

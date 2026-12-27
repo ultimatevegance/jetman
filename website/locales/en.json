@@ -100,37 +100,30 @@
     "Select the request in JetMan to check the status, timing and response body."
   ],
   "download_title": "Get JetMan",
-  "download_subtitle": "Build from source today. Prebuilt packages and SHA256 checksums will appear on GitHub Releases when available.",
+  "download_subtitle": "Choose the download for your platform. The macOS builds are ad hoc signed and haven’t been notarized by Apple.",
+  "release_notes": "Release notes",
   "build_source": "Build from source",
   "build_source_url": "https://github.com/ultimatevegance/jetman#build-from-source",
   "downloads": [
     {
       "platform": "macOS (Apple Silicon)",
-      "detail": "Metal · .dmg / .app.tar.gz",
-      "arch": "arm64",
-      "action": "Releases",
-      "href": "https://github.com/ultimatevegance/jetman/releases"
+      "detail": "Metal · .dmg",
+      "arch": "arm64"
     },
     {
       "platform": "macOS (Intel)",
-      "detail": "Metal · .dmg / .app.tar.gz",
-      "arch": "x86_64",
-      "action": "Releases",
-      "href": "https://github.com/ultimatevegance/jetman/releases"
+      "detail": "Metal · .dmg",
+      "arch": "x86_64"
     },
     {
       "platform": "Windows",
       "detail": "DirectX · .zip",
-      "arch": "x86_64",
-      "action": "Releases",
-      "href": "https://github.com/ultimatevegance/jetman/releases"
+      "arch": "x86_64"
     },
     {
       "platform": "Linux",
       "detail": "Wayland / X11 · .tar.gz",
-      "arch": "x86_64",
-      "action": "Releases",
-      "href": "https://github.com/ultimatevegance/jetman/releases"
+      "arch": "x86_64"
     }
   ],
   "faq_title": "Frequently asked questions",

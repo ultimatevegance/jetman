@@ -21,7 +21,7 @@
   <link rel="alternate" hreflang="x-default" href="https://ultimatevegance.github.io/jetman/en/">
   <link rel="preload" href="../assets/manrope-latin.woff2" as="font" type="font/woff2" crossorigin>
   <script src="../assets/preferences.js?v=d19df3f11d96"></script>
-  <link rel="stylesheet" href="../assets/site.css?v=767690856251">
+  <link rel="stylesheet" href="../assets/site.css?v=36849dc43511">
   <script src="../assets/site.js?v=aa70eb882051" defer></script>
 </head>
 <body id="top">
@@ -186,14 +186,18 @@
     <section id="download" class="wrap block download">
       <div>
         <h2>JetMan 받기</h2>
-        <p class="subhead">현재는 소스에서 직접 빌드해 주세요. 설치 패키지와 SHA256 체크섬은 준비되는 대로 GitHub Releases에 게시됩니다.</p>
-        <a class="button primary" href="https://github.com/ultimatevegance/jetman#build-from-source" target="_blank" rel="noopener"><svg class="icon" aria-hidden="true"><use href="../assets/icons.svg#code"></use></svg>소스에서 빌드하기</a>
+        <p class="subhead">운영 체제에 맞는 파일을 다운로드하세요. macOS 버전은 임시 서명(ad hoc)되었으며 Apple의 공증을 받지 않았습니다.</p>
+        <a class="button primary" href="https://github.com/ultimatevegance/jetman/releases/tag/v0.1.0" target="_blank" rel="noopener"><svg class="icon" aria-hidden="true"><use href="../assets/icons.svg#github-logo"></use></svg>v0.1.0 릴리스 노트</a>
+        <div class="release-links">
+          <a class="text-link" href="https://github.com/ultimatevegance/jetman/releases/download/v0.1.0/SHA256SUMS.txt">SHA256SUMS.txt<svg class="icon" aria-hidden="true"><use href="../assets/icons.svg#download-simple"></use></svg></a>
+          <a class="text-link" href="https://github.com/ultimatevegance/jetman#build-from-source" target="_blank" rel="noopener">소스에서 빌드하기<svg class="icon" aria-hidden="true"><use href="../assets/icons.svg#arrow-up-right"></use></svg></a>
+        </div>
       </div>
       <ul class="platforms">
-        <li><a href="https://github.com/ultimatevegance/jetman/releases" target="_blank" rel="noopener"><svg class="icon" aria-hidden="true"><use href="../assets/icons.svg#apple-logo"></use></svg><span><strong>macOS (Apple Silicon)</strong><small>Metal · .dmg / .app.tar.gz</small></span><code>arm64</code><span class="release">릴리스<svg class="icon" aria-hidden="true"><use href="../assets/icons.svg#arrow-up-right"></use></svg></span></a></li>
-          <li><a href="https://github.com/ultimatevegance/jetman/releases" target="_blank" rel="noopener"><svg class="icon" aria-hidden="true"><use href="../assets/icons.svg#apple-logo"></use></svg><span><strong>macOS (Intel)</strong><small>Metal · .dmg / .app.tar.gz</small></span><code>x86_64</code><span class="release">릴리스<svg class="icon" aria-hidden="true"><use href="../assets/icons.svg#arrow-up-right"></use></svg></span></a></li>
-          <li><a href="https://github.com/ultimatevegance/jetman/releases" target="_blank" rel="noopener"><svg class="icon" aria-hidden="true"><use href="../assets/icons.svg#windows-logo"></use></svg><span><strong>Windows</strong><small>DirectX · .zip</small></span><code>x86_64</code><span class="release">릴리스<svg class="icon" aria-hidden="true"><use href="../assets/icons.svg#arrow-up-right"></use></svg></span></a></li>
-          <li><a href="https://github.com/ultimatevegance/jetman/releases" target="_blank" rel="noopener"><svg class="icon" aria-hidden="true"><use href="../assets/icons.svg#linux-logo"></use></svg><span><strong>Linux</strong><small>Wayland / X11 · .tar.gz</small></span><code>x86_64</code><span class="release">릴리스<svg class="icon" aria-hidden="true"><use href="../assets/icons.svg#arrow-up-right"></use></svg></span></a></li>
+        <li><a href="https://github.com/ultimatevegance/jetman/releases/download/v0.1.0/JetMan-v0.1.0-macos-arm64.dmg"><svg class="icon" aria-hidden="true"><use href="../assets/icons.svg#apple-logo"></use></svg><span><strong>macOS (Apple Silicon)</strong><small>Metal · .dmg</small></span><code>arm64</code><span class="release">다운로드<svg class="icon" aria-hidden="true"><use href="../assets/icons.svg#download-simple"></use></svg></span></a></li>
+          <li><a href="https://github.com/ultimatevegance/jetman/releases/download/v0.1.0/JetMan-v0.1.0-macos-x64.dmg"><svg class="icon" aria-hidden="true"><use href="../assets/icons.svg#apple-logo"></use></svg><span><strong>macOS (Intel)</strong><small>Metal · .dmg</small></span><code>x86_64</code><span class="release">다운로드<svg class="icon" aria-hidden="true"><use href="../assets/icons.svg#download-simple"></use></svg></span></a></li>
+          <li><a href="https://github.com/ultimatevegance/jetman/releases/download/v0.1.0/JetMan-v0.1.0-windows-x64.zip"><svg class="icon" aria-hidden="true"><use href="../assets/icons.svg#windows-logo"></use></svg><span><strong>Windows</strong><small>DirectX · .zip</small></span><code>x86_64</code><span class="release">다운로드<svg class="icon" aria-hidden="true"><use href="../assets/icons.svg#download-simple"></use></svg></span></a></li>
+          <li><a href="https://github.com/ultimatevegance/jetman/releases/download/v0.1.0/JetMan-v0.1.0-linux-x64.tar.gz"><svg class="icon" aria-hidden="true"><use href="../assets/icons.svg#linux-logo"></use></svg><span><strong>Linux</strong><small>Wayland / X11 · .tar.gz</small></span><code>x86_64</code><span class="release">다운로드<svg class="icon" aria-hidden="true"><use href="../assets/icons.svg#download-simple"></use></svg></span></a></li>
       </ul>
     </section>
 

@@ -4,18 +4,7 @@ All notable changes to **JetMan** will be documented in this file.
 
 ## [Unreleased]
 
-### Added
-- **Traffic**: Multi-select filters for protocol, status, method, and host work alongside text queries and multi-column sorting. `Shift+Click` hosts in **Domains** to select several at once.
-- **Search**: `status:pending` finds requests awaiting a status code. `status:failed` finds connection and transfer errors, including streams interrupted after a successful HTTP status.
-
-### Fixed
-- **Traffic**: Keep the inspector on a visible request, honor secondary sort columns for equal timestamps, and allow horizontal scrolling in narrow split views.
-- **Domains and Apps**: Render only visible sidebar rows so large captures stay responsive when filtering.
-- **Repeat Advanced**: Keep the confirmed request even when a live update removes it from the filtered list.
-- **Sessions**: New captures and HAR imports keep their own rows when a saved session contains the same numeric IDs. Importing a later snapshot can complete a pending request.
-- **Proxy**: Finish requests already in progress when recording is paused. Mark incomplete responses and interrupted downloads as failed.
-
-## [0.1.0] - 2026-12-26
+## [0.1.0](https://github.com/ultimatevegance/jetman/releases/tag/v0.1.0) - 2026-12-27
 
 ### Added
 - **Proxy Core (`jetman-proxy`)**:
@@ -30,6 +19,8 @@ All notable changes to **JetMan** will be documented in this file.
 - **Developer Inspector (`jetman-core` + GPUI UI)**:
   - HeroUI Workbench with 9 themes, live window transparency slider, background blur, resizable panels/columns, and Side/Bottom split modes.
   - Left-pinned `Started` column, 1-click quick sort presets, and `Shift+Click` multi-column sorting.
+  - Multi-select filters for protocol, status, method, and host work alongside text queries and multi-column sorting. `Shift+Click` hosts in **Domains** to select several at once.
+  - `status:pending` finds requests awaiting a status code. `status:failed` finds connection and transfer errors, including streams interrupted after a successful HTTP status.
   - Syntax-highlighted foldable JSON **Pretty** & **Table** views synced across Traffic and Compose.
   - Auto-decoders for JWTs, Query Params, Cookies, `Set-Cookie` attributes, Form/Multipart data, GraphQL operations, schema-less gRPC/Protobuf wire format, LLM SSE streams, MCP JSON-RPC, and inline Image/PDF previews.
   - One-click Repeat (`⌘R`), Repeat Advanced concurrent load replay (`⌘⇧L`), and redacted export to cURL, JS `fetch()`, Python `requests`, and HAR 1.2.
@@ -40,3 +31,10 @@ All notable changes to **JetMan** will be documented in this file.
   - Conflict-free macOS System Proxy with automatic prior-proxy upstream chaining, panic-hook restore, and stale backup recovery.
   - Physical Wi-Fi LAN IP detection skipping Clash TUN fake-IP ranges.
   - Cross-platform GitHub Actions CI (`macOS Apple Silicon`, `Linux`, `Windows`), Release pipeline, and multi-language HeroUI GitHub Pages website.
+
+### Fixed
+- **Traffic**: Keep the inspector on a visible request, honor secondary sort columns for equal timestamps, and allow horizontal scrolling in narrow split views.
+- **Domains and Apps**: Render only visible sidebar rows so large captures stay responsive when filtering.
+- **Repeat Advanced**: Keep the confirmed request even when a live update removes it from the filtered list.
+- **Sessions**: New captures and HAR imports keep their own rows when a saved session contains the same numeric IDs. Importing a later snapshot can complete a pending request.
+- **Proxy**: Finish requests already in progress when recording is paused. Mark incomplete responses and interrupted downloads as failed.

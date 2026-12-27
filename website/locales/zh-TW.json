@@ -100,37 +100,30 @@
     "在 JetMan 選取該筆請求，查看狀態碼、耗時與回應本文。"
   ],
   "download_title": "取得 JetMan",
-  "download_subtitle": "目前請從原始碼建置。安裝套件與 SHA256 檢查碼將在 GitHub Releases 公布。",
+  "download_subtitle": "請下載適用於你作業系統的版本。macOS 版採用臨時簽署，未經 Apple 公證。",
+  "release_notes": "版本說明",
   "build_source": "從原始碼建置",
   "build_source_url": "https://github.com/ultimatevegance/jetman/blob/main/README.zh-CN.md#从源码构建",
   "downloads": [
     {
       "platform": "macOS (Apple Silicon)",
-      "detail": "Metal · .dmg / .app.tar.gz",
-      "arch": "arm64",
-      "action": "查看版本",
-      "href": "https://github.com/ultimatevegance/jetman/releases"
+      "detail": "Metal · .dmg",
+      "arch": "arm64"
     },
     {
       "platform": "macOS (Intel)",
-      "detail": "Metal · .dmg / .app.tar.gz",
-      "arch": "x86_64",
-      "action": "查看版本",
-      "href": "https://github.com/ultimatevegance/jetman/releases"
+      "detail": "Metal · .dmg",
+      "arch": "x86_64"
     },
     {
       "platform": "Windows",
       "detail": "DirectX · .zip",
-      "arch": "x86_64",
-      "action": "查看版本",
-      "href": "https://github.com/ultimatevegance/jetman/releases"
+      "arch": "x86_64"
     },
     {
       "platform": "Linux",
       "detail": "Wayland / X11 · .tar.gz",
-      "arch": "x86_64",
-      "action": "查看版本",
-      "href": "https://github.com/ultimatevegance/jetman/releases"
+      "arch": "x86_64"
     }
   ],
   "faq_title": "常見問題",
