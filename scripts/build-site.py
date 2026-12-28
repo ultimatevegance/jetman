@@ -21,7 +21,7 @@ LOCALES_DIR = ROOT / "website" / "locales"
 TEMPLATE_PATH = ROOT / "website" / "template.html"
 SITE_DIR = ROOT / "site"
 CANONICAL_ROOT = "https://ultimatevegance.github.io/jetman/"
-RELEASE_TAG = "v0.1.0"
+RELEASE_TAG = "v0.2.0"
 RELEASES_URL = "https://github.com/ultimatevegance/jetman/releases"
 DOWNLOAD_URL = f"{RELEASES_URL}/download/{RELEASE_TAG}"
 
