@@ -205,7 +205,7 @@ fn tool_definitions() -> Value {
         },
         {
             "name": "inspect_exchange",
-            "description": "Inspect a single captured exchange by ID with redacted headers, decoded body, SSE/LLM summary, WebSocket frames, timings, and Rule Mutation Trace.",
+            "description": "Inspect a captured exchange by ID with redacted headers and structured bodies, SSE counts, WebSocket frame metadata, timings, and rule mutation metadata.",
             "inputSchema": {
                 "type": "object",
                 "properties": {
@@ -273,18 +273,18 @@ fn execute_tool(
                         "id": ex.id,
                         "method": ex.method,
                         "status": ex.status,
-                        "host": ex.host,
-                        "path": ex.path_and_query(),
+                        "host": policy.redact_url(&ex.host),
+                        "path": policy.redact_url(&ex.path_and_query()),
                         "protocol": ex.protocol.label(),
-                        "client_app": ex.client_app,
+                        "client_app": ex.client_app.as_deref().map(|app| policy.redact_label(app)),
                         "duration_ms": ex.timing.total_ms,
                         "response_bytes": ex.response_body.total_len,
                         "mutated": ex.is_mutated(),
-                        "error": ex.error,
+                        "error": ex.error.as_ref().map(|_| "<REDACTED>"),
                     })
                 })
                 .collect();
-            json!({ "count": items.len(), "exchanges": items })
+            json!({ "count": items.len(), "exchanges": items, "redacted": true })
         }
         "inspect_exchange" => {
             let Some(target_id) = args.get("exchange_id").and_then(|v| v.as_u64()) else {
@@ -303,16 +303,39 @@ fn execute_tool(
                 .iter()
                 .map(|h| json!({ "name": h.name, "value": policy.redact_header(h) }))
                 .collect();
-            let req_body = ex.request_body.decoded_text().unwrap_or_default();
-            let res_body = ex.response_body.decoded_text().unwrap_or_default();
-            let sse = ex.is_sse().then(|| parse_sse_stream(&res_body));
+            let req_body = policy.redact_body(&ex.request_body, ex.request_header("content-type"));
+            let res_body = policy.redact_body(&ex.response_body, ex.content_type());
+            // Stream fragments, mutation snapshots and summaries can contain arbitrary text.
+            let sse = ex.is_sse().then(|| {
+                let summary =
+                    parse_sse_stream(&ex.response_body.decoded_text().unwrap_or_default());
+                json!({
+                    "frames_count": summary.frames.len(),
+                    "prompt_tokens": summary.prompt_tokens,
+                    "completion_tokens": summary.completion_tokens,
+                })
+            });
+            let frames: Vec<_> = ex.ws_frames.iter().take(40).map(|frame| json!({
+                "index": frame.index, "timestamp": frame.timestamp, "direction": frame.direction,
+                "opcode": frame.opcode, "size": frame.size,
+            })).collect();
+            let mutations: Vec<_> = ex
+                .mutations
+                .iter()
+                .map(|step| {
+                    json!({
+                        "rule_name": policy.redact_label(&step.rule_name), "phase": step.phase,
+                        "action": policy.redact_label(&step.action),
+                    })
+                })
+                .collect();
             json!({
                 "id": ex.id,
                 "method": ex.method,
-                "url": ex.url(),
+                "url": policy.redact_url(&ex.url()),
                 "status": ex.status,
                 "protocol": ex.protocol.label(),
-                "client_app": ex.client_app,
+                "client_app": ex.client_app.as_deref().map(|app| policy.redact_label(app)),
                 "timing": ex.timing,
                 "request_headers": req_headers,
                 "request_body": truncate_str(&req_body, 16_000),
@@ -320,21 +343,57 @@ fn execute_tool(
                 "response_body": truncate_str(&res_body, 16_000),
                 "sse_summary": sse,
                 "ws_frames_count": ex.ws_frames.len(),
-                "ws_frames_preview": ex.ws_frames.iter().take(40).collect::<Vec<_>>(),
-                "mutations": ex.mutations,
+                "ws_frames_preview": frames,
+                "mutations": mutations,
                 "redacted": true,
             })
         }
         "compare_baseline" => {
-            let report = compare_sessions(&snap.baseline, &snap.exchanges);
+            let mut report = compare_sessions(&snap.baseline, &snap.exchanges);
+            for endpoint in report
+                .missing_in_candidate
+                .iter_mut()
+                .chain(&mut report.new_in_candidate)
+                .chain(report.matched.iter_mut().map(|diff| &mut diff.endpoint))
+            {
+                if let Some((method, target)) = endpoint.split_once(' ') {
+                    *endpoint = format!("{method} {}", policy.redact_url(target));
+                }
+            }
+            for diff in &mut report.matched {
+                // Drift values may be abbreviated JSON subtrees with no reliable key context.
+                for drift in &mut diff.json_drifts {
+                    drift.path = policy.redact_label(&drift.path).into();
+                    drift.left = None;
+                    drift.right = None;
+                }
+                for header in &mut diff.response_header_diffs {
+                    header.left = None;
+                    header.right = None;
+                }
+            }
             json!({
+                "redacted": true,
                 "baseline_count": snap.baseline.len(),
                 "current_count": snap.exchanges.len(),
                 "report": report,
             })
         }
         "list_rules" => {
-            json!({ "rules": snap.rules.rules })
+            let rules: Vec<_> = snap
+                .rules
+                .rules
+                .iter()
+                .map(|rule| {
+                    json!({
+                        "name": policy.redact_label(&rule.name), "enabled": rule.enabled, "method": rule.method,
+                        "host": rule.host.as_deref().map(|host| policy.redact_url(host)),
+                        "path": rule.path.as_deref().map(|path| policy.redact_url(path)),
+                        "action": rule.action.kind_label(),
+                    })
+                })
+                .collect();
+            json!({ "rules": rules, "redacted": true })
         }
         "propose_mock_rule" => {
             let name = args
@@ -414,9 +473,8 @@ mod tests {
     use tokio::io::{AsyncReadExt, AsyncWriteExt};
     use uuid::Uuid;
 
-    #[tokio::test]
-    async fn mcp_server_lists_and_redacts_secrets_on_inspect() {
-        let snap = Arc::new(RwLock::new(McpSnapshot {
+    fn snapshot() -> McpSnapshot {
+        McpSnapshot {
             exchanges: vec![HttpExchange {
                 id: 77,
                 uuid: Uuid::new_v4(),
@@ -424,31 +482,132 @@ mod tests {
                 client_app: Some("Node.js".into()),
                 method: "POST".into(),
                 scheme: "https".into(),
-                host: "api.example.com".into(),
+                host: "LEAKuser:LEAKpass@api.example.com".into(),
                 port: 443,
                 path: "/v1/pay".into(),
-                query: None,
+                query: Some("page=2&token=LEAKquery".into()),
                 protocol: ProtocolKind::Http1,
                 decrypted: true,
                 status: Some(422),
                 reason: Some("Unprocessable Entity".into()),
-                request_headers: vec![HeaderEntry::new(
-                    "Authorization",
-                    "Bearer sk-top-secret-999",
-                )],
+                request_headers: vec![
+                    HeaderEntry::new("Authorization", "Bearer sk-top-secret-999"),
+                    HeaderEntry::new("Cookie", "sid=LEAKcookie"),
+                    HeaderEntry::new("X-Refresh-Token", "LEAKtoken"),
+                ],
                 response_headers: vec![HeaderEntry::new("Set-Cookie", "sid=supersecret")],
-                request_body: BodyData::default(),
-                response_body: BodyData::from_bytes(br#"{"error":"bad_qty"}"#.to_vec(), None),
+                request_body: BodyData::from_bytes(
+                    br#"{"password":"LEAKbody","items":[{"apiKey":"LEAKnested","qty":4}]}"#
+                        .to_vec(),
+                    None,
+                ),
+                response_body: BodyData::from_bytes(
+                    br#"{"error":"bad_qty","access_token":"LEAKresponse"}"#.to_vec(),
+                    None,
+                ),
                 ws_frames: vec![],
                 timing: TimingMetrics::default(),
                 mutations: vec![],
                 upstream: None,
-                error: None,
+                error: Some("failed at /?token=LEAKerror".into()),
                 completed: true,
             }],
             baseline: vec![],
             rules: RuleSet::default(),
-        }));
+        }
+    }
+
+    #[test]
+    fn mcp_read_tools_omit_secrets_in_secondary_outputs() {
+        use jetman_core::{MutationPhase, MutationStep, WsDirection, WsFrame, WsOpcode};
+        let mut snap = snapshot();
+        let mut baseline = snap.exchanges[0].clone();
+        baseline.response_body =
+            BodyData::from_bytes(br#"{"access_token":"LEAKold"}"#.to_vec(), None);
+        baseline.response_headers.clear();
+        snap.baseline.push(baseline);
+        let ex = &mut snap.exchanges[0];
+        ex.request_headers.push(HeaderEntry::new(
+            "Content-Type",
+            "application/x-www-form-urlencoded",
+        ));
+        ex.request_body = BodyData::from_bytes(b"qty=4&pass%77ord=LEAKform".to_vec(), None);
+        ex.ws_frames.push(WsFrame {
+            index: 1,
+            timestamp: Timestamp::now(),
+            direction: WsDirection::ClientToServer,
+            opcode: WsOpcode::Text,
+            size: 6,
+            payload_text: Some("LEAKws".into()),
+        });
+        ex.mutations.push(MutationStep {
+            rule_name: "demo".into(),
+            action: "Req Header".into(),
+            phase: MutationPhase::Request,
+            summary: "LEAKsummary".into(),
+            before: Some("LEAKbefore".into()),
+            after: Some("LEAKafter".into()),
+        });
+        snap.rules.rules.push(Rule {
+            name: "demo".into(),
+            enabled: false,
+            method: None,
+            host: Some(ex.host.clone()),
+            path: Some(ex.path_and_query()),
+            action: RuleAction::SetRequestHeader {
+                header: "Authorization".into(),
+                value: "LEAKrule".into(),
+            },
+        });
+        let snap = Arc::new(RwLock::new(snap));
+        let (tx, _rx) = async_channel::unbounded();
+        let call = |name| {
+            let result = execute_tool(
+                name,
+                &json!({"exchange_id":77,"redacted":false}),
+                &snap,
+                &tx,
+            );
+            let text = result.to_string();
+            assert_eq!(result["redacted"], true);
+            assert!(
+                !text.contains("LEAK") && !text.contains("supersecret"),
+                "{text}"
+            );
+            result
+        };
+        assert!(
+            call("list_exchanges")["exchanges"][0]["path"]
+                .as_str()
+                .unwrap()
+                .contains("page=2")
+        );
+        assert!(
+            call("inspect_exchange")["request_body"]
+                .as_str()
+                .unwrap()
+                .contains("qty=4")
+        );
+        assert_eq!(call("list_rules")["rules"][0]["name"], "demo");
+        assert_eq!(
+            call("compare_baseline")["report"]["matched"][0]["status_right"],
+            422
+        );
+        {
+            let mut snap = snap.write().unwrap();
+            let ex = &mut snap.exchanges[0];
+            ex.protocol = ProtocolKind::Sse;
+            ex.response_body = BodyData::from_bytes(b"data: LEAKstream\n\n".to_vec(), None);
+            ex.request_body.truncated = true;
+        }
+        let detail = call("inspect_exchange");
+        assert_eq!(detail["request_body"], "<REDACTED>");
+        assert_eq!(detail["sse_summary"]["frames_count"], 1);
+    }
+
+    #[tokio::test]
+    async fn mcp_server_lists_and_redacts_secrets_on_inspect() {
+        let snap = Arc::new(RwLock::new(snapshot()));
         let (prop_tx, _prop_rx) = async_channel::unbounded();
         let srv = McpServer::start(0, snap, prop_tx).await.unwrap();
 
@@ -474,6 +633,8 @@ mod tests {
         sock.read_to_string(&mut resp).await.unwrap();
 
         assert!(resp.contains("bad_qty"), "resp={resp}");
+        assert!(resp.contains("page=2") && resp.contains("qty"));
+        assert!(!resp.contains("LEAK"), "resp={resp}");
         assert!(resp.contains("<REDACTED>"), "resp={resp}");
         assert!(!resp.contains("sk-top-secret-999"), "secret leaked: {resp}");
         assert!(!resp.contains("supersecret"), "cookie leaked: {resp}");
