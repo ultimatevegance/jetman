@@ -21,9 +21,25 @@
 - **全现代协议栈覆盖**：HTTP/1.1 与 **HTTP/2 (ALPN)** TLS 1.3 MITM 解密、**WebSocket (WSS/WS)** 双向帧时间线、**SSE / AI 大模型流**（OpenAI / Anthropic / Gemini 文本拼装、工具调用与 TTFT 耗时）、**GraphQL**、无需 `.proto` 的 **gRPC / Protobuf** 线缆解码及 **MCP JSON-RPC 2.0**。
 - **深度检查器与多列排序工作台**：可折叠语法高亮 JSON 与 Table 双模视图、自动解码 **JWT**、Query/Cookie/Set-Cookie/Form/Multipart 表格、图片内联预览、支持 `Shift+Click` 多列组合排序与上下/左右自由拖拽分栏。
 - **代码化规则引擎（`rules.jetman.toml`）与实时断点**：支持 Map Local、Map Remote、透明解压的正则响应体改写、请求/响应头注入、延迟限速以及实时拦截编辑的交互式断点，完整记录 Before → After 变更 Diff。
-- **弱网模拟与上游代理级联**：内置 Wi-Fi / 4G LTE / 3G / 2G / 10% 丢包等全局弱网配置，支持 HTTP/HTTPS 与 **SOCKS5/SOCKS5h（含认证）** 上游级联，支持 SSL Pinning 域名绕过，并与 JetClash 等代理工具安全共存（退出或崩溃自动恢复系统代理）。
+- **弱网模拟与上游代理级联**：支持 Wi-Fi、4G、3G、2G 和 10% 丢包模拟，可连接 HTTP、HTTPS 或 SOCKS5/SOCKS5h 上游代理，支持认证和按域名设置 TLS 透传。
 - **iOS / Android 真机一键配证**：内置局域网配证门户与二维码，一键下载安装 Apple `.mobileconfig` 与 Android `.crt` 根证书，动态签发 365 天规范叶子证书。
 - **会话归档、并发重放与多语言**：支持 `.jman` 会话归档、HAR 1.2 导入导出、复制为 cURL / JS `fetch()` / Python `requests`、高并发 **Repeat Advanced** 压测统计（`Min/Avg/P50/P95/Max`）、接口基准 Schema 漂移对比、内置脱敏本地 **AI MCP Server**，以及 5 国语言即时热切换（`English`、`简体中文`、`繁體中文`、`日本語`、`한국어`）。
+
+### 第一次抓包
+
+打开 **开始抓包**，选择设备：
+
+- **本机**：在 Mac 上确认网络名称，点 **开启系统代理**，按 macOS 提示授权，再刷新应用。用完点 **还原系统代理**。暂停录制时代理仍然开启。
+- **只抓网页**：在 **本机** 下点 **打开 Chrome**，用新窗口访问网站。无需更改系统代理。
+- **移动设备**：选 **真机** 或 **模拟器**，再选 iOS 或 Android。真机连接同一可信 Wi-Fi，按提示设置代理后扫码验证。用完关掉手机代理和局域网访问。
+
+如果 HTTP、HTTPS 和 SOCKS 共用 `127.0.0.1` 的同一个免认证端口，JetMan 会通过原代理转发网页流量，保留 SOCKS 设置。
+
+看到 **VPN 管理系统代理** 时，可以保持 VPN 连接，用 JetMan 打开浏览器，或将显示的地址填入应用的 HTTP 和 HTTPS 代理设置。切换网络后点 **重新检测**。
+
+点 **发送测试请求**，`jetman.test/jetman-check` 返回 `200` 表示本机代理正常。刷新目标应用，在 **流量抓包** 中确认它的请求。要读 HTTPS 正文，按 **设置 HTTPS** 的提示操作。
+
+双击请求头或响应头的字段名、值即可复制。在 **Pretty** 中拖选文字，按 `⌘C` 或 `Ctrl+C` 复制。要包含折叠内容，点 **复制完整 JSON**。
 
 ### 筛选流量
 

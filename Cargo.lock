@@ -3678,7 +3678,7 @@ checksum = "3bd1574e617a9a6c1f8f8181bd7e841e1f20e4277607ef28945765188d6284d4"
 
 [[package]]
 name = "jetman"
-version = "0.1.0"
+version = "0.2.0"
 dependencies = [
  "anyhow",
  "async-channel",
@@ -3703,7 +3703,7 @@ dependencies = [
 
 [[package]]
 name = "jetman-core"
-version = "0.1.0"
+version = "0.2.0"
 dependencies = [
  "anyhow",
  "base64 0.22.1",
@@ -3717,14 +3717,14 @@ dependencies = [
 
 [[package]]
 name = "jetman-i18n"
-version = "0.1.0"
+version = "0.2.0"
 dependencies = [
  "serde_json",
 ]
 
 [[package]]
 name = "jetman-os"
-version = "0.1.0"
+version = "0.2.0"
 dependencies = [
  "anyhow",
  "core-foundation",
@@ -3738,7 +3738,7 @@ dependencies = [
 
 [[package]]
 name = "jetman-proxy"
-version = "0.1.0"
+version = "0.2.0"
 dependencies = [
  "anyhow",
  "async-channel",
@@ -3773,7 +3773,7 @@ dependencies = [
 
 [[package]]
 name = "jetman-rules"
-version = "0.1.0"
+version = "0.2.0"
 dependencies = [
  "anyhow",
  "jetman-core",

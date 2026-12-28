@@ -21,9 +21,25 @@ A native **Rust + GPUI** HTTP Debugger & Inspector crafted in a **HeroUI** aesth
 - **Full Modern Protocol Stack**: HTTP/1.1 & **HTTP/2 (ALPN)** TLS 1.3 MITM decryption, **WebSocket (WSS/WS)** frame inspection, **SSE / AI LLM streams** (OpenAI, Anthropic, Gemini token & tool-call reassembly + TTFT), **GraphQL**, schema-less **gRPC / Protobuf** wire decoding, and **MCP JSON-RPC 2.0**.
 - **Deep Inspector & Multi-Sort Workbench**: Foldable syntax-highlighted JSON & Table body viewers, auto-decoded **JWT**, Query/Cookies/Set-Cookie/Form/Multipart cards, inline PNG/JPEG/GIF/WebP previews, multi-column `Shift+Click` sorting, and resizable Bottom / Side-by-Side split panes.
 - **Rules-as-Code (`rules.jetman.toml`) & Live Breakpoints**: Map Local, Map Remote, gzip/deflate-transparent Regex Response Rewrite, Header Injection, Throttling, and interactive in-flight Request/Response Breakpoints with full Before → After mutation traces.
-- **Network Conditioning & Proxy Chaining**: Global throttling profiles (Wi-Fi, 4G LTE, Fast/Slow 3G, Edge 2G, Lossy 10%), HTTP/HTTPS & **SOCKS5/SOCKS5h (with auth)** upstream chaining, SSL Pinning bypass lists, and panic-safe OS System Proxy restore.
+- **Network Conditioning & Proxy Chaining**: Simulate Wi-Fi, 4G, 3G, 2G or 10% packet loss. Chain through HTTP, HTTPS or SOCKS5/SOCKS5h proxies with optional authentication and configure TLS passthrough by host.
 - **Mobile & Simulator CA Onboarding**: Built-in LAN portal + QR code serving Apple `.mobileconfig` and Android `.crt` certificates with 365-day SAN leaf signing.
 - **Portability, Load Replay & Multi-Language**: `.jman` session archives, HAR 1.2 import/export, cURL / JS `fetch()` / Python `requests` copy, concurrent **Repeat Advanced** load benchmarks (`Min/Avg/P50/P95/Max`), Baseline Schema Drift Diff, built-in redacted **AI MCP Server**, and instant **5-language UI** (`English`, `简体中文`, `繁體中文`, `日本語`, `한국어`).
+
+### Your first capture
+
+Open **Start capture** and choose a device:
+
+- **This computer**: On macOS, check the network, select **Enable system proxy**, approve the macOS prompt and refresh your app. Select **Restore Proxy** when done. Pausing recording leaves the proxy enabled.
+- **Web only**: Under **This computer**, select **Open Chrome** and use the new window. Its temporary profile leaves the system proxy unchanged.
+- **Mobile devices**: Select **Physical device** or **Simulator**, then iOS or Android. For a phone, join the same trusted Wi-Fi network and scan the connection code after configuring the proxy. Turn off the device proxy and LAN access when done.
+
+If HTTP, HTTPS and SOCKS share one unauthenticated `127.0.0.1` port, JetMan forwards web traffic through that proxy and leaves SOCKS unchanged.
+
+If **VPN manages the system proxy** appears, keep the VPN connected and open the browser from JetMan, or copy the displayed address into your app’s HTTP and HTTPS proxy settings. Select **Check again** after changing networks.
+
+**Send test request** checks the local listener. A `200` from `jetman.test/jetman-check` confirms it works. Refresh your app and look for its own requests in **Traffic**. To read HTTPS bodies, follow **Set up HTTPS**.
+
+Double-click a request or response header name or value to copy it. In **Pretty**, drag to select text and press `⌘C` or `Ctrl+C`. **Copy full JSON** includes folded content.
 
 ### Filter traffic
 

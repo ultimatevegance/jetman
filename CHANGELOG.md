@@ -4,6 +4,20 @@ All notable changes to **JetMan** will be documented in this file.
 
 ## [Unreleased]
 
+## [0.2.0](https://github.com/ultimatevegance/jetman/releases/tag/v0.2.0) - 2026-12-28
+
+### Added
+- **Start capture**: Choose this computer or a mobile device. Capture a temporary browser window, verify a local HTTP request, or follow separate device and simulator instructions. HTTPS decryption is optional and off by default for new profiles.
+- **Inspector**: Double-click a header name or value to copy it. Select text across lines in Pretty, Raw and Hex. Copy full JSON includes folded sections when the captured body is complete.
+- **Traffic**: Pinned domains and apps share a dedicated section above the two lists.
+
+### Fixed
+- **macOS**: Detect when a VPN controls the system proxy and offer browser or per-app capture. Verify both HTTP and HTTPS routes, restore saved inactive addresses without enabling them, and preserve changes made by other apps during recovery.
+- **macOS**: Keep the existing HTTP upstream when HTTP, HTTPS and SOCKS share one unauthenticated loopback port. Leave SOCKS unchanged and verify that system traffic has moved off JetMan before releasing the upstream.
+- **Settings**: Language changes take effect immediately even when a launch language was specified.
+- **MCP**: Redact sensitive query parameters and request and response body fields in inspection results.
+- **Proxy**: Route ordinary HTTP requests through existing forward proxies, reject listener port conflicts, and show HTTPS tunnels while they are open.
+
 ## [0.1.0](https://github.com/ultimatevegance/jetman/releases/tag/v0.1.0) - 2026-12-27
 
 ### Added
