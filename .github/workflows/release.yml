@@ -181,19 +181,29 @@ jobs:
           path: release-assets
           merge-multiple: true
 
-      - name: Consolidate SHA256SUMS
+      - name: Check release files and consolidate SHA256SUMS
         shell: bash
+        env:
+          TAG_NAME: ${{ github.ref_name }}
         run: |
           cd release-assets
-          cat SHA256SUMS-*.txt | sort > SHA256SUMS.txt
+          # PowerShell writes CRLF. Verify the complete set before publishing.
+          cat SHA256SUMS-*.txt | tr -d '\r' | sort > SHA256SUMS.txt
+          printf '%s\n' "JetMan-${TAG_NAME}-"{macos-{arm64,x64}.{app.tar.gz,dmg},linux-x64.tar.gz,windows-x64.zip} | sort > ../expected.txt
+          awk '{ print $2 }' SHA256SUMS.txt | sort | diff -u ../expected.txt -
+          sha256sum --check --strict SHA256SUMS.txt
           rm -f SHA256SUMS-*.txt
+          printf '%s\n' SHA256SUMS.txt | sort - ../expected.txt > ../expected-with-checksums.txt
+          printf '%s\n' * | sort | diff -u ../expected-with-checksums.txt -
           ls -lh
 
       - name: Create GitHub Release
         env:
           GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
           TAG_NAME: ${{ github.ref_name }}
         run: |
           gh release create "$TAG_NAME" release-assets/* \
+            --verify-tag \
             --title "JetMan $TAG_NAME" \
             --generate-notes
