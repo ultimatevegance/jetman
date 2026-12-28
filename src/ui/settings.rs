@@ -231,45 +231,33 @@ impl JetMan {
     }
 
     fn settings_proxy_section(&self, p: Palette, cx: &Context<Self>) -> Div {
-        let port = self.proxy_status.addr.port();
-        let snippet = targeted_capture_snippet(
-            &self.proxy_status.addr.to_string(),
-            &self.ca_cert_path,
-            self.shell_kind,
-        );
-
-        let sys_hint = if let Some(ref svc) = self.sys_proxy_service {
-            format!(
-                "Active on {svc} → 127.0.0.1:{port}. Restores original OS proxy automatically on disable or quit."
-            )
+        let addr = self.loopback_addr();
+        let snippet = targeted_capture_snippet(&addr, &self.ca_cert_path, self.shell_kind);
+        let lan = self.proxy_status.listening && self.proxy_status.addr.ip().is_unspecified();
+        let lan_hint = if lan {
+            let address = format!(
+                "{}:{}",
+                self.lan_ip.as_deref().unwrap_or("0.0.0.0"),
+                self.proxy_status.addr.port()
+            );
+            i18n::tf("start.lan_on", &[("addr", &address)])
+        } else if !self.proxy_status.listening {
+            i18n::t("mobile.guide.stopped").to_owned()
         } else {
-            "Applies to apps using OS proxy. Snapshots prior proxy (e.g. JetClash) and auto-chains it as Upstream."
-                .into()
+            i18n::tf("start.lan_off", &[("addr", &addr)])
         };
-
-        let lan_hint = if self.prefs.allow_lan {
-            format!(
-                "Listening on 0.0.0.0:{port} ({}). Mobile devices on the same Wi-Fi can connect.",
-                self.lan_ip.as_deref().unwrap_or("LAN")
-            )
-        } else {
-            format!("Loopback only (127.0.0.1:{port}). Enable to accept iOS/Android Wi-Fi traffic.")
-        };
-
+        let effective = self.start.status.effective;
+        let decrypt = self.proxy_status.ssl_decrypt_all;
         let core_card = card(p)
             .p(px(4.))
             .flex_shrink_0()
             .child(self.setting_toggle_row(
                 "set-sys-proxy",
                 Icon::Globe,
-                if self.sys_proxy_active {
-                    p.green
-                } else {
-                    p.ink
-                },
-                "System proxy",
-                sys_hint,
-                self.sys_proxy_active,
+                if effective { p.green } else { p.ink },
+                i18n::t("settings.proxy.system_proxy"),
+                self.system_proxy_hint(),
+                effective,
                 p,
                 |app, _, w, cx| app.toggle_system_proxy(w, cx),
                 cx,
@@ -278,14 +266,10 @@ impl JetMan {
             .child(self.setting_toggle_row(
                 "set-ssl-decrypt",
                 Icon::Shield,
-                if self.prefs.ssl_decrypt_all {
-                    p.green
-                } else {
-                    p.ink
-                },
-                "HTTPS / WSS / SSE TLS decryption",
-                "Dynamically sign 365-day leaf certificates with JetMan Local Root CA.",
-                self.prefs.ssl_decrypt_all,
+                if decrypt { p.green } else { p.ink },
+                i18n::t("settings.proxy.ssl_decrypt"),
+                i18n::t("settings.proxy.ssl_decrypt_hint"),
+                decrypt,
                 p,
                 |app, _, _, cx| app.toggle_ssl_decrypt(cx),
                 cx,
@@ -294,12 +278,12 @@ impl JetMan {
             .child(self.setting_toggle_row(
                 "set-allow-lan",
                 Icon::Wifi,
-                if self.prefs.allow_lan { p.blue } else { p.ink },
-                "Allow LAN connections",
+                if lan { p.blue } else { p.ink },
+                i18n::t("settings.proxy.allow_lan"),
                 lan_hint,
                 self.prefs.allow_lan,
                 p,
-                |app, _, _, cx| app.toggle_allow_lan(cx),
+                |app, _, w, cx| app.toggle_allow_lan(w, cx),
                 cx,
             ));
 
@@ -329,84 +313,98 @@ impl JetMan {
             );
         }
 
-        let upstream_card =
-            card(p)
-                .p(px(16.))
-                .gap(px(12.))
-                .flex_shrink_0()
-                .child(
-                    row()
-                        .w_full()
-                        .min_w_0()
-                        .gap(px(10.))
-                        .child(icon_plate(Icon::Network, p.blue, p))
-                        .child(
-                            col()
-                                .flex_1()
-                                .min_w_0()
-                                .gap(px(2.))
-                                .child(
-                                    text(i18n::t("settings.proxy.upstream"), 14., p.ink)
-                                        .font_weight(FontWeight::MEDIUM),
-                                )
-                                .child(text(i18n::t("settings.proxy.upstream_hint"), 12., p.muted)),
-                        )
-                        .child(
-                            action(
-                                "rescan-upstream",
-                                i18n::t("settings.proxy.rescan"),
-                                Some(Icon::Refresh),
-                                false,
-                                p,
+        let upstream_card = card(p)
+            .p(px(16.))
+            .gap(px(12.))
+            .flex_shrink_0()
+            .child(
+                row()
+                    .w_full()
+                    .min_w_0()
+                    .gap(px(10.))
+                    .child(icon_plate(Icon::Network, p.blue, p))
+                    .child(
+                        col()
+                            .flex_1()
+                            .min_w_0()
+                            .gap(px(2.))
+                            .child(
+                                text(i18n::t("settings.proxy.upstream"), 14., p.ink)
+                                    .font_weight(FontWeight::MEDIUM),
                             )
-                            .h(px(28.))
-                            .on_click(cx.listener(|app, _, _, cx| {
-                                app.detected_proxies = detect_local_proxies(app.prefs.proxy_port);
-                                app.notify_toast(
-                                    format!(
-                                        "Detected {} local proxy ports",
-                                        app.detected_proxies.len()
-                                    ),
-                                    NoticeKind::Info,
-                                    cx,
-                                );
-                            })),
-                        ),
-                )
-                .when(!self.detected_proxies.is_empty(), |s| s.child(detected_row))
-                .child(
-                    row()
-                        .gap(px(8.))
-                        .child(
-                            row()
-                                .flex_1()
-                                .h(px(34.))
-                                .px(px(10.))
-                                .rounded(px(p.radius.field))
-                                .bg(p.soft)
-                                .border_1()
-                                .border_color(p.edge)
-                                .child(
-                                    div().flex_1().min_w_0().child(
-                                        Input::new(&self.upstream_input)
-                                            .aria_label("Upstream proxy URL")
-                                            .appearance(false)
-                                            .text_size(px(13.)),
-                                    ),
-                                ),
+                            .child(text(i18n::t("settings.proxy.upstream_hint"), 12., p.muted)),
+                    )
+                    .child(
+                        action(
+                            "rescan-upstream",
+                            i18n::t("settings.proxy.rescan"),
+                            Some(Icon::Refresh),
+                            false,
+                            p,
                         )
-                        .child(action("apply-upstream", "Apply", None, true, p).on_click(
-                            cx.listener(|app, _, w, cx| {
-                                let v = app.upstream_input.read(cx).value().to_string();
-                                app.set_upstream_proxy(v, w, cx);
-                            }),
-                        ))
-                        .child(action("clear-upstream", "Direct", None, false, p).on_click(
-                            cx.listener(|app, _, w, cx| {
-                                app.set_upstream_proxy(String::new(), w, cx);
-                            }),
-                        )),
-                );
+                        .h(px(28.))
+                        .on_click(cx.listener(|app, _, _, cx| {
+                            app.detected_proxies =
+                                detect_local_proxies(app.proxy_status.addr.port());
+                            app.notify_toast(
+                                i18n::tf(
+                                    "settings.proxy.detected",
+                                    &[("count", &app.detected_proxies.len().to_string())],
+                                ),
+                                NoticeKind::Info,
+                                cx,
+                            );
+                        })),
+                    ),
+            )
+            .when(!self.detected_proxies.is_empty(), |s| s.child(detected_row))
+            .child(
+                row()
+                    .gap(px(8.))
+                    .child(
+                        row()
+                            .flex_1()
+                            .h(px(34.))
+                            .px(px(10.))
+                            .rounded(px(p.radius.field))
+                            .bg(p.soft)
+                            .border_1()
+                            .border_color(p.edge)
+                            .child(
+                                div().flex_1().min_w_0().child(
+                                    Input::new(&self.upstream_input)
+                                        .aria_label(i18n::t("settings.proxy.upstream"))
+                                        .appearance(false)
+                                        .text_size(px(13.)),
+                                ),
+                            ),
+                    )
+                    .child(
+                        action(
+                            "apply-upstream",
+                            i18n::t("settings.proxy.apply"),
+                            None,
+                            true,
+                            p,
+                        )
+                        .on_click(cx.listener(|app, _, w, cx| {
+                            let v = app.upstream_input.read(cx).value().to_string();
+                            app.set_upstream_proxy(v, w, cx);
+                        })),
+                    )
+                    .child(
+                        action(
+                            "clear-upstream",
+                            i18n::t("settings.proxy.direct"),
+                            None,
+                            false,
+                            p,
+                        )
+                        .on_click(cx.listener(|app, _, w, cx| {
+                            app.set_upstream_proxy(String::new(), w, cx);
+                        })),
+                    ),
+            );
 
         // Targeted Capture card
         let shell_btn = |kind: ShellKind, label: &'static str| {
@@ -565,8 +563,7 @@ impl JetMan {
     }
 
     fn settings_certs_section(&self, p: Palette, cx: &Context<Self>) -> Div {
-        let guide = trust_guide(&self.ca_cert_path);
-        let install_cmd = guide.install_command.clone();
+        let install_cmd = trust_guide(&self.ca_cert_path).install_command;
         let fp = self.ca_fingerprint.clone();
         let cert_path_str = display_home_path(&self.ca_cert_path);
 
@@ -612,7 +609,7 @@ impl JetMan {
                 p,
                 move |app, _, _, cx| {
                     cx.write_to_clipboard(ClipboardItem::new_string(fp.clone()));
-                    app.notify_toast("Copied CA SHA-256 fingerprint", NoticeKind::Success, cx);
+                    app.notify_toast(i18n::t("start.ca_copied"), NoticeKind::Success, cx);
                 },
                 cx,
             ))
@@ -628,6 +625,9 @@ impl JetMan {
                 cx,
             ));
 
+        let trusted = self.start.status.trusted == Some(true);
+        let decrypt = self.proxy_status.ssl_decrypt_all;
+        let trust_color = if trusted { p.green } else { p.amber };
         let trust_card = card(p)
             .p(px(16.))
             .gap(px(10.))
@@ -635,24 +635,83 @@ impl JetMan {
             .child(
                 row()
                     .gap(px(10.))
-                    .child(icon_plate(Icon::Shield, p.amber, p))
-                    .child(
-                        col()
-                            .flex_1()
-                            .gap(px(2.))
-                            .child(
-                                text(format!("Install Root CA on {}", guide.platform), 14., p.ink)
-                                    .font_weight(FontWeight::MEDIUM),
-                            )
-                            .child(text(guide.notes, 12., p.muted)),
-                    ),
+                    .child(icon_plate(Icon::Shield, trust_color, p))
+                    .child(strong(i18n::t("start.ca_title"), 15., p.ink))
+                    .child(badge(self.start.trust_label(), trust_color, p)),
             )
+            .child(text(i18n::t("start.tls_hint"), 12.5, p.dim))
+            .when(!trusted, |s| {
+                s.child(text(
+                    i18n::t(if cfg!(target_os = "macos") {
+                        "start.ca_mac"
+                    } else {
+                        "start.ca_other"
+                    }),
+                    12.5,
+                    p.ink,
+                ))
+            })
+            .child(text(
+                i18n::t(if decrypt {
+                    "start.tls_on"
+                } else {
+                    "start.ca_next"
+                }),
+                12.5,
+                p.dim,
+            ))
             .child(
-                div()
-                    .p(px(10.))
-                    .rounded(px(p.radius.row))
-                    .bg(p.soft)
-                    .child(mono(install_cmd.clone(), 11.5, p.ink)),
+                row()
+                    .flex_wrap()
+                    .gap(px(8.))
+                    .child(
+                        action(
+                            "open-ca",
+                            i18n::t("start.ca_open"),
+                            Some(Icon::File),
+                            !trusted,
+                            p,
+                        )
+                        .on_click(cx.listener(|app, _, _, cx| {
+                            // Only open the public CA. Import and trust always require user action.
+                            #[cfg(target_os = "macos")]
+                            if std::process::Command::new("/usr/bin/open")
+                                .args(["-b", "com.apple.keychainaccess"])
+                                .arg(&app.ca_cert_path)
+                                .status()
+                                .is_ok_and(|status| status.success())
+                            {
+                                return;
+                            }
+                            cx.reveal_path(&app.ca_cert_path);
+                        })),
+                    )
+                    .when(cfg!(target_os = "macos"), |s| {
+                        s.child(
+                            action(
+                                "check-ca",
+                                i18n::t("start.ca_check"),
+                                Some(Icon::Refresh),
+                                false,
+                                p,
+                            )
+                            .on_click(cx.listener(|app, _, _, cx| app.refresh_setup(cx))),
+                        )
+                    })
+                    .child(
+                        action(
+                            "ca-toggle-tls",
+                            i18n::t(if decrypt {
+                                "start.ca_disable"
+                            } else {
+                                "start.ca_enable"
+                            }),
+                            Some(Icon::Shield),
+                            trusted && !decrypt,
+                            p,
+                        )
+                        .on_click(cx.listener(|app, _, _, cx| app.toggle_ssl_decrypt(cx))),
+                    ),
             )
             .child(
                 row().child(
@@ -660,12 +719,16 @@ impl JetMan {
                         "copy-ca-cmd",
                         i18n::t("settings.certs.copy_trust"),
                         Some(Icon::Copy),
-                        true,
+                        false,
                         p,
                     )
                     .on_click(cx.listener(move |app, _, _, cx| {
                         cx.write_to_clipboard(ClipboardItem::new_string(install_cmd.clone()));
-                        app.notify_toast("Copied CA trust command", NoticeKind::Success, cx);
+                        app.notify_toast(
+                            i18n::t("start.ca_command_copied"),
+                            NoticeKind::Success,
+                            cx,
+                        );
                     })),
                 ),
             );
@@ -765,9 +828,9 @@ impl JetMan {
             .w_full()
             .gap(px(12.))
             .flex_shrink_0()
+            .child(trust_card)
             .child(grouped)
             .child(bypass_card)
-            .child(trust_card)
     }
 
     fn settings_mcp_section(&self, p: Palette, cx: &Context<Self>) -> Div {
@@ -1132,6 +1195,7 @@ impl JetMan {
         let sys_selected = self.prefs.language.eq_ignore_ascii_case("system");
         lang_pills = lang_pills.child(
             p.hit("lang-system", i18n::t("settings.general.language_system"))
+                .aria_selected(sys_selected)
                 .h(px(28.))
                 .px(px(11.))
                 .rounded(px(p.radius.pill))
@@ -1155,6 +1219,7 @@ impl JetMan {
             let selected = !sys_selected && i18n::active_tag() == tag;
             lang_pills = lang_pills.child(
                 p.hit(SharedString::from(format!("lang-{tag}")), lang.native_name)
+                    .aria_selected(selected)
                     .h(px(28.))
                     .px(px(11.))
                     .rounded(px(p.radius.pill))

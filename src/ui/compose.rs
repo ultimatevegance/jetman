@@ -105,9 +105,11 @@ impl JetMan {
                     )
                     .child(
                         traffic::headers_card(
+                            "compose",
                             i18n::t("inspector.res_headers"),
                             &ex.response_headers,
                             p,
+                            cx,
                         )
                         .flex_shrink_0(),
                     )

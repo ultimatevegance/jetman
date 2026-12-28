@@ -2,6 +2,12 @@
 use super::*;
 use serde_json::Value;
 use std::collections::HashSet;
+mod selection;
+use selection::{Preview, PreviewLine};
+
+pub(super) fn plain_preview(scope: &str, text: String, p: Palette) -> impl IntoElement {
+    Preview::new(scope, vec![PreviewLine::new(div(), text, p.ink)], p, 11.5)
+}
 
 const MAX_RENDERED_LINES: usize = 600;
 
@@ -39,28 +45,16 @@ pub fn render_json_pretty(
     cx: &Context<JetMan>,
 ) -> Div {
     let mut rows = Vec::new();
-    let mut line_no = 1usize;
-    emit_pretty_node(
-        scope,
-        None,
-        value,
-        "$",
-        0,
-        false,
-        collapsed,
-        p,
-        cx,
-        &mut line_no,
-        &mut rows,
+    let truncated = emit_pretty_node(
+        scope, None, value, "$", 0, false, collapsed, p, cx, &mut rows,
     );
-    let truncated = rows.len() >= MAX_RENDERED_LINES;
-    let mut container = col().w_full().gap(px(1.));
-    for r in rows {
-        container = container.child(r);
-    }
+    let mut container = col()
+        .w_full()
+        .gap(px(1.))
+        .child(Preview::new(scope, rows, p, 12.));
     if truncated {
         container = container.child(row().px(px(8.)).py(px(4.)).child(text(
-            "… truncated preview (collapse branches or switch to Raw)",
+            i18n::t("inspector.json_limit"),
             11.,
             p.muted,
         )));
@@ -68,6 +62,7 @@ pub fn render_json_pretty(
     container
 }
 
+/// Returns true when a row (including a closing delimiter) didn't fit.
 #[allow(clippy::too_many_arguments)]
 fn emit_pretty_node(
     scope: &str,
@@ -79,68 +74,45 @@ fn emit_pretty_node(
     collapsed: &HashSet<String>,
     p: Palette,
     cx: &Context<JetMan>,
-    line_no: &mut usize,
-    out: &mut Vec<Div>,
-) {
-    if out.len() >= MAX_RENDERED_LINES {
-        return;
-    }
-    let indent = (depth as f32) * 16.0;
+    out: &mut Vec<PreviewLine>,
+) -> bool {
+    debug_assert!(out.len() < MAX_RENDERED_LINES);
     let comma = if trailing_comma { "," } else { "" };
+    let expandable = match value {
+        Value::Object(map) => !map.is_empty(),
+        Value::Array(arr) => !arr.is_empty(),
+        _ => false,
+    };
+    let is_collapsed = expandable && collapsed.contains(path);
+    let toggle = expandable.then(|| fold_button(scope, path, is_collapsed, p, cx));
+    let mut line = pretty_line_shell(out.len() + 1, depth, toggle, p);
+    if let Some(k) = key {
+        line = append_key(line, k, p);
+    }
 
     match value {
         Value::Object(map) => {
             if map.is_empty() {
-                let mut line = pretty_line_shell(*line_no, indent, None, p);
-                *line_no += 1;
-                if let Some(k) = key {
-                    line = append_key(line, k, p);
-                }
-                out.push(line.child(mono(format!("{{}}{comma}"), 12., p.muted)));
-                return;
-            }
-            let is_collapsed = collapsed.contains(path);
-            let toggle_path = path.to_string();
-            let toggle = fold_button(scope, &toggle_path, is_collapsed, p, cx);
-            let mut line = pretty_line_shell(*line_no, indent, Some(toggle), p);
-            *line_no += 1;
-            if let Some(k) = key {
-                line = append_key(line, k, p);
+                out.push(line.push(&format!("{{}}{comma}"), p.muted));
+                return false;
             }
             if is_collapsed {
                 let n = map.len();
-                let label = if n == 1 {
-                    "1 key".into()
-                } else {
-                    format!("{n} keys")
-                };
-                let path_click = path.to_string();
-                line = line
-                    .child(mono("{ ", 12., p.muted))
-                    .child(
-                        p.hit(
-                            SharedString::from(format!("pill-{scope}-{path_click}")),
-                            "Expand object",
-                        )
-                        .h(px(17.))
-                        .px(px(6.))
-                        .rounded(px(4.))
-                        .bg(p.ink.alpha(if p.dark { 0.08 } else { 0.06 }))
-                        .hover(move |s| s.bg(p.tint))
-                        .child(mono(format!("… {label}"), 10.5, p.muted))
-                        .on_click(cx.listener(move |app, _, _, cx| {
-                            app.toggle_json_fold(&path_click, cx);
-                        })),
-                    )
-                    .child(mono(format!(" }}{comma}"), 12., p.muted));
-                out.push(line);
-                return;
+                out.push(
+                    line.push("{ ", p.muted)
+                        .fold(scope, path, n, p, cx)
+                        .push(&format!(" }}{comma}"), p.muted),
+                );
+                return false;
             }
-            out.push(line.child(mono("{", 12., p.muted)));
+            out.push(line.push("{", p.muted));
             let len = map.len();
             for (idx, (k, v)) in map.iter().enumerate() {
+                if out.len() >= MAX_RENDERED_LINES {
+                    return true;
+                }
                 let child_path = format!("{path}.{k}");
-                emit_pretty_node(
+                if emit_pretty_node(
                     scope,
                     Some(k),
                     v,
@@ -150,72 +122,40 @@ fn emit_pretty_node(
                     collapsed,
                     p,
                     cx,
-                    line_no,
                     out,
-                );
+                ) {
+                    return true;
+                }
             }
-            if out.len() < MAX_RENDERED_LINES {
-                let close = pretty_line_shell(*line_no, indent, None, p).child(mono(
-                    format!("}}{comma}"),
-                    12.,
-                    p.muted,
-                ));
-                *line_no += 1;
-                out.push(close);
+            if out.len() >= MAX_RENDERED_LINES {
+                return true;
             }
+            let close = pretty_line_shell(out.len() + 1, depth, None, p)
+                .push(&format!("}}{comma}"), p.muted);
+            out.push(close);
         }
         Value::Array(arr) => {
             if arr.is_empty() {
-                let mut line = pretty_line_shell(*line_no, indent, None, p);
-                *line_no += 1;
-                if let Some(k) = key {
-                    line = append_key(line, k, p);
-                }
-                out.push(line.child(mono(format!("[]{comma}"), 12., p.muted)));
-                return;
-            }
-            let is_collapsed = collapsed.contains(path);
-            let toggle_path = path.to_string();
-            let toggle = fold_button(scope, &toggle_path, is_collapsed, p, cx);
-            let mut line = pretty_line_shell(*line_no, indent, Some(toggle), p);
-            *line_no += 1;
-            if let Some(k) = key {
-                line = append_key(line, k, p);
+                out.push(line.push(&format!("[]{comma}"), p.muted));
+                return false;
             }
             if is_collapsed {
                 let n = arr.len();
-                let label = if n == 1 {
-                    "1 item".into()
-                } else {
-                    format!("{n} items")
-                };
-                let path_click = path.to_string();
-                line = line
-                    .child(mono("[ ", 12., p.muted))
-                    .child(
-                        p.hit(
-                            SharedString::from(format!("pill-{scope}-{path_click}")),
-                            "Expand array",
-                        )
-                        .h(px(17.))
-                        .px(px(6.))
-                        .rounded(px(4.))
-                        .bg(p.ink.alpha(if p.dark { 0.08 } else { 0.06 }))
-                        .hover(move |s| s.bg(p.tint))
-                        .child(mono(format!("… {label}"), 10.5, p.muted))
-                        .on_click(cx.listener(move |app, _, _, cx| {
-                            app.toggle_json_fold(&path_click, cx);
-                        })),
-                    )
-                    .child(mono(format!(" ]{comma}"), 12., p.muted));
-                out.push(line);
-                return;
+                out.push(
+                    line.push("[ ", p.muted)
+                        .fold(scope, path, n, p, cx)
+                        .push(&format!(" ]{comma}"), p.muted),
+                );
+                return false;
             }
-            out.push(line.child(mono("[", 12., p.muted)));
+            out.push(line.push("[", p.muted));
             let len = arr.len();
             for (idx, v) in arr.iter().enumerate() {
+                if out.len() >= MAX_RENDERED_LINES {
+                    return true;
+                }
                 let child_path = format!("{path}[{idx}]");
-                emit_pretty_node(
+                if emit_pretty_node(
                     scope,
                     None,
                     v,
@@ -225,42 +165,33 @@ fn emit_pretty_node(
                     collapsed,
                     p,
                     cx,
-                    line_no,
                     out,
-                );
+                ) {
+                    return true;
+                }
             }
-            if out.len() < MAX_RENDERED_LINES {
-                let close = pretty_line_shell(*line_no, indent, None, p).child(mono(
-                    format!("]{comma}"),
-                    12.,
-                    p.muted,
-                ));
-                *line_no += 1;
-                out.push(close);
+            if out.len() >= MAX_RENDERED_LINES {
+                return true;
             }
+            let close = pretty_line_shell(out.len() + 1, depth, None, p)
+                .push(&format!("]{comma}"), p.muted);
+            out.push(close);
         }
         primitive => {
-            let mut line = pretty_line_shell(*line_no, indent, None, p);
-            *line_no += 1;
-            if let Some(k) = key {
-                line = append_key(line, k, p);
-            }
             let (rendered, color) = format_primitive(primitive, p);
-            out.push(
-                line.child(mono(rendered, 12., color))
-                    .when(!comma.is_empty(), |s| s.child(mono(comma, 12., p.muted))),
-            );
+            out.push(line.push(&rendered, color).push(comma, p.muted));
         }
     }
+    false
 }
 
 fn pretty_line_shell(
     line_no: usize,
-    indent: f32,
+    depth: usize,
     toggle: Option<focus::Button>,
     p: Palette,
-) -> Div {
-    row()
+) -> PreviewLine {
+    let shell = row()
         .w_full()
         .min_h(px(20.))
         .rounded(px(3.))
@@ -279,10 +210,8 @@ fn pretty_line_shell(
                 .justify_center()
                 .flex_shrink_0()
                 .children(toggle),
-        )
-        .when(indent > 0.0, |s| {
-            s.child(div().w(px(indent)).flex_shrink_0())
-        })
+        );
+    PreviewLine::new(shell, "  ".repeat(depth), p.muted)
 }
 
 fn fold_button(
@@ -295,7 +224,11 @@ fn fold_button(
     let toggle_path = path.to_string();
     p.hit(
         SharedString::from(format!("fold-{scope}-{path}")),
-        if collapsed { "Expand" } else { "Collapse" },
+        i18n::t(if collapsed {
+            "inspector.expand"
+        } else {
+            "inspector.collapse"
+        }),
     )
     .size(px(16.))
     .justify_center()
@@ -311,9 +244,9 @@ fn fold_button(
     }))
 }
 
-fn append_key(line: Div, k: &str, p: Palette) -> Div {
-    line.child(mono(format!("\"{k}\""), 12., p.blue).font_weight(FontWeight::MEDIUM))
-        .child(mono(": ", 12., p.muted))
+fn append_key(line: PreviewLine, k: &str, p: Palette) -> PreviewLine {
+    line.push(&serde_json::to_string(k).expect("JSON string key"), p.blue)
+        .push(": ", p.muted)
 }
 
 fn format_primitive(value: &Value, p: Palette) -> (String, Rgba) {
@@ -346,35 +279,38 @@ pub fn render_json_table(
         .bg(p.soft)
         .border_b_1()
         .border_color(p.line)
-        .child(
-            div()
-                .w(px(220.))
-                .flex_shrink_0()
-                .child(strong("Key / Path", 11., p.muted)),
-        )
-        .child(
-            div()
-                .w(px(74.))
-                .flex_shrink_0()
-                .child(strong("Type", 11., p.muted)),
-        )
-        .child(
-            div()
-                .flex_1()
-                .min_w_0()
-                .child(strong("Value", 11., p.muted)),
-        );
+        .child(div().w(px(220.)).flex_shrink_0().child(strong(
+            i18n::t("inspector.json_key"),
+            11.,
+            p.muted,
+        )))
+        .child(div().w(px(74.)).flex_shrink_0().child(strong(
+            i18n::t("inspector.json_type"),
+            11.,
+            p.muted,
+        )))
+        .child(div().flex_1().min_w_0().child(strong(
+            i18n::t("inspector.json_value"),
+            11.,
+            p.muted,
+        )));
 
     let mut rows = Vec::new();
     match value {
         Value::Object(map) => {
             for (k, v) in map {
+                if rows.len() >= MAX_RENDERED_LINES {
+                    break;
+                }
                 let child = format!("$.{k}");
                 emit_table_row(scope, k, v, &child, 0, collapsed, p, cx, &mut rows);
             }
         }
         Value::Array(arr) => {
             for (i, v) in arr.iter().enumerate() {
+                if rows.len() >= MAX_RENDERED_LINES {
+                    break;
+                }
                 let child = format!("$[{i}]");
                 emit_table_row(
                     scope,
@@ -435,14 +371,20 @@ fn emit_table_row(
         Value::Object(m) => (
             "object",
             p.blue,
-            format!("{{ {} keys }}", m.len()),
+            format!(
+                "{{ {} }}",
+                i18n::tf("inspector.json_keys", &[("count", &m.len().to_string())])
+            ),
             p.muted,
             !m.is_empty(),
         ),
         Value::Array(a) => (
             "array",
             p.purple,
-            format!("[ {} items ]", a.len()),
+            format!(
+                "[ {} ]",
+                i18n::tf("inspector.json_items", &[("count", &a.len().to_string())])
+            ),
             p.muted,
             !a.is_empty(),
         ),
@@ -500,14 +442,14 @@ fn emit_table_row(
         .child(
             p.hit(
                 SharedString::from(format!("tval-{scope}-{copy_path}")),
-                format!("Copy {copy_path}"),
+                i18n::tf("inspector.copy_path", &[("path", &copy_path)]),
             )
             .flex_1()
             .min_w_0()
             .child(mono(value_text, 11.5, val_color).truncate().min_w_0())
             .on_click(cx.listener(move |app, _, _, cx| {
                 cx.write_to_clipboard(ClipboardItem::new_string(copy_val.clone()));
-                app.notify_toast(format!("Copied {copy_path}"), NoticeKind::Success, cx);
+                app.notify_toast(i18n::t("common.copied"), NoticeKind::Success, cx);
             })),
         );
 
@@ -517,12 +459,18 @@ fn emit_table_row(
         match value {
             Value::Object(map) => {
                 for (k, v) in map {
+                    if out.len() >= MAX_RENDERED_LINES {
+                        break;
+                    }
                     let child = format!("{path}.{k}");
                     emit_table_row(scope, k, v, &child, depth + 1, collapsed, p, cx, out);
                 }
             }
             Value::Array(arr) => {
                 for (i, v) in arr.iter().enumerate() {
+                    if out.len() >= MAX_RENDERED_LINES {
+                        break;
+                    }
                     let child = format!("{path}[{i}]");
                     emit_table_row(
                         scope,

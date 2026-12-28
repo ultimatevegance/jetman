@@ -49,7 +49,6 @@ pub fn install(prefs: &Preferences, cx: &mut App) {
         KeyBinding::new(key("cmd-,", "ctrl-,"), ShowSettings, None),
         KeyBinding::new(key("cmd-w", "ctrl-w"), CloseWindow, None),
     ]);
-    cx.on_action(|_: &Quit, cx| cx.quit());
     cx.set_menus([
         Menu::new("JetMan").items([
             MenuItem::action("Settings…", ShowSettings),
@@ -74,7 +73,10 @@ pub fn install(prefs: &Preferences, cx: &mut App) {
             MenuItem::action("Close Window", CloseWindow),
         ]),
     ]);
-    i18n::activate(&prefs.language, cx);
+    let initial_language = std::env::var("JETMAN_LANG")
+        .ok()
+        .filter(|tag| !tag.trim().is_empty());
+    i18n::activate(initial_language.as_deref().unwrap_or(&prefs.language), cx);
     theme::apply(Palette::new(prefs, cx.window_appearance()), cx);
 }
 
@@ -145,8 +147,7 @@ impl JetMan {
             })
         })
         .on_click(cx.listener(move |app, _, _, cx| {
-            app.page = page;
-            cx.notify();
+            app.navigate(page, cx);
         }))
     }
 
@@ -429,7 +430,15 @@ impl JetMan {
     }
 
     fn status_bar(&self, p: Palette, cx: &Context<Self>) -> Div {
-        let addr = self.proxy_status.addr.to_string();
+        let addr = self.loopback_addr();
+        let system_on = self.start.status.effective;
+        let proxy_color = if system_on {
+            p.green
+        } else if self.start.proxy_busy() || self.start.status.owned_service.is_some() {
+            p.amber
+        } else {
+            p.muted
+        };
         let count = i18n::tf(
             "status.reqs_count",
             &[
@@ -440,9 +449,8 @@ impl JetMan {
         let addr_copy = addr.clone();
         let ssl_on = self.proxy_status.ssl_decrypt_all;
         let active_rules = self.rules.rules.iter().filter(|r| r.enabled).count();
-        let upstream = self
-            .proxy_status
-            .upstream_proxy
+        let upstream = jetman_proxy::upstream_label(self.proxy_status.upstream_proxy.as_deref());
+        let upstream = upstream
             .as_deref()
             .unwrap_or_else(|| i18n::t("status.direct"));
 
@@ -516,29 +524,10 @@ impl JetMan {
                     .px(px(6.))
                     .h(px(22.))
                     .rounded(px(p.radius.sm))
-                    .when(self.sys_proxy_active, |s| s.bg(p.green.alpha(0.14)))
+                    .when(system_on, |s| s.bg(p.green.alpha(0.14)))
                     .hover(move |s| s.bg(p.hover))
-                    .child(dot(
-                        if self.sys_proxy_active {
-                            p.green
-                        } else {
-                            p.muted.alpha(0.5)
-                        },
-                        6.,
-                    ))
-                    .child(text(
-                        if self.sys_proxy_active {
-                            i18n::t("status.sys_proxy_on")
-                        } else {
-                            i18n::t("status.sys_proxy_off")
-                        },
-                        11.5,
-                        if self.sys_proxy_active {
-                            p.green
-                        } else {
-                            p.muted
-                        },
-                    ))
+                    .child(dot(proxy_color, 6.))
+                    .child(text(self.start.proxy_label(), 11.5, proxy_color))
                     .on_click(cx.listener(|app, _, w, cx| app.toggle_system_proxy(w, cx))),
             )
             .when(self.mcp_status.running, |s| {
@@ -682,6 +671,7 @@ impl Render for JetMan {
         let side = (EXPANDED_WIDTH + (compact - EXPANDED_WIDTH) * folded).round();
 
         let body = match self.page {
+            Page::Start => self.render_start(p, cx),
             Page::Traffic => self.render_traffic(vp_w - side, p, cx),
             Page::Compose => self.render_compose(p, cx),
             Page::Rules => self.render_rules(p, cx),
@@ -731,10 +721,13 @@ impl Render for JetMan {
                 cx.notify();
             }))
             .on_action(cx.listener(|app, _: &ShowSettings, _, cx| {
-                app.page = Page::Settings;
-                cx.notify();
+                app.navigate(Page::Settings, cx);
             }))
-            .on_action(cx.listener(|_, _: &CloseWindow, w, _| w.remove_window()))
+            .on_action(cx.listener(|app, _: &CloseWindow, w, cx| {
+                if app.allow_close(cx) {
+                    w.remove_window();
+                }
+            }))
             .on_action(cx.listener(|app, _: &Find, w, cx| {
                 app.page = Page::Traffic;
                 app.search.update(cx, |s, cx| s.focus(w, cx));
@@ -763,9 +756,8 @@ impl Render for JetMan {
                         _ => None,
                     };
                     if let Some(pg) = target {
-                        app.page = pg;
+                        app.navigate(pg, cx);
                         cx.stop_propagation();
-                        cx.notify();
                     }
                 }
             }))

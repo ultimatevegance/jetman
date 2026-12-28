@@ -2,6 +2,25 @@ use anyhow::{Context, Result};
 use directories::ProjectDirs;
 use std::path::{Path, PathBuf};
 
+/// Only consult the local trust store. Never import a certificate or fetch an issuer.
+pub fn ca_is_trusted(cert: &Path) -> Option<bool> {
+    #[cfg(target_os = "macos")]
+    {
+        let (status, _) = crate::bounded_command::run(
+            std::process::Command::new("/usr/bin/security")
+                .args(["verify-cert", "-L", "-p", "ssl", "-c"])
+                .arg(cert),
+        )
+        .ok()?;
+        status.code().map(|code| code == 0)
+    }
+    #[cfg(not(target_os = "macos"))]
+    {
+        let _ = cert;
+        None
+    }
+}
+
 pub fn app_data_dir() -> Result<PathBuf> {
     let dirs = ProjectDirs::from("app", "justus", "JetMan")
         .context("Unable to determine JetMan application data directory")?;

@@ -13,6 +13,7 @@ mod rule_editor;
 mod rules;
 mod settings;
 mod shell;
+mod start;
 pub(crate) mod theme;
 mod traffic;
 
@@ -22,7 +23,7 @@ use crate::{
         Appearance, DesignTheme, Preferences, load_or_init_rules, rules_file_path, save_rules,
         session_file_path,
     },
-    worker::{WorkerCommand, WorkerEvent, WorkerHandle},
+    worker::{SetupAction, WorkerCommand, WorkerEvent, WorkerHandle},
 };
 use gpui::{prelude::*, *};
 use gpui_kit::component::{
@@ -36,8 +37,7 @@ use jetman_core::{
     StatusFilterBucket, WsDirection, parse_curl, to_curl, to_fetch_js, to_har, to_python_requests,
 };
 use jetman_os::{
-    DetectedProxy, ShellKind, SystemProxyManager, detect_lan_ipv4, detect_local_proxies,
-    targeted_capture_snippet,
+    DetectedProxy, ShellKind, detect_lan_ipv4, detect_local_proxies, targeted_capture_snippet,
 };
 use jetman_proxy::{
     BreakpointDecision, ComposeRequest, McpSnapshot, McpStatus, NetworkProfile, PendingBreakpoint,
@@ -49,7 +49,7 @@ use std::{
     collections::HashSet,
     net::SocketAddr,
     path::PathBuf,
-    sync::{Arc, Mutex},
+    sync::{Arc, atomic::AtomicBool},
     time::{Duration, Instant},
 };
 use theme::*;
@@ -69,6 +69,7 @@ pub(super) fn display_home_path(path: &std::path::Path) -> String {
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Page {
+    Start,
     Traffic,
     Compose,
     Rules,
@@ -78,7 +79,8 @@ pub enum Page {
 }
 
 impl Page {
-    pub const NAV: [Self; 5] = [
+    pub const NAV: [Self; 6] = [
+        Self::Start,
         Self::Traffic,
         Self::Compose,
         Self::Rules,
@@ -88,6 +90,7 @@ impl Page {
 
     pub fn id(self) -> &'static str {
         match self {
+            Self::Start => "start",
             Self::Traffic => "traffic",
             Self::Compose => "compose",
             Self::Rules => "rules",
@@ -99,6 +102,7 @@ impl Page {
 
     pub fn label(self) -> &'static str {
         match self {
+            Self::Start => i18n::t("start.nav"),
             Self::Traffic => i18n::t("nav.traffic"),
             Self::Compose => i18n::t("nav.compose"),
             Self::Rules => i18n::t("nav.rules"),
@@ -110,6 +114,7 @@ impl Page {
 
     pub fn icon(self) -> Icon {
         match self {
+            Self::Start => Icon::Rocket,
             Self::Traffic => Icon::Traffic,
             Self::Compose => Icon::Compose,
             Self::Rules => Icon::Rules,
@@ -262,10 +267,12 @@ pub struct JetMan {
     pub prefs: Preferences,
     pub rules: RuleSet,
     pub worker_tx: async_channel::Sender<WorkerCommand>,
+    recording: Arc<AtomicBool>,
     pub ca_cert_path: PathBuf,
     pub ca_fingerprint: String,
     pub lan_ip: Option<String>,
     pub mobile_tab: MobilePlatform,
+    pub mobile_https: bool,
     pub proxy_status: ProxyStatus,
     pub store: ExchangeStore,
     pub filtered_ids: Arc<Vec<u64>>,
@@ -321,9 +328,7 @@ pub struct JetMan {
     pub repeat_delay_input: Entity<InputState>,
     pub repeat_stats: Option<RepeatBatchStats>,
     // System proxy & MCP state
-    pub sys_proxy: Arc<Mutex<SystemProxyManager>>,
-    pub sys_proxy_active: bool,
-    pub sys_proxy_service: Option<String>,
+    start: start::StartState,
     pub mcp_status: McpStatus,
     // Settings / OS state
     pub settings_tab: settings::SettingsSection,
@@ -377,13 +382,25 @@ impl JetMan {
         prefs: Preferences,
         rules: RuleSet,
         worker: &WorkerHandle,
-        sys_proxy: Arc<Mutex<SystemProxyManager>>,
         w: &mut Window,
         cx: &mut Context<Self>,
     ) -> Self {
         let focus = cx.focus_handle();
         focus.focus(w, cx);
-
+        let view = cx.weak_entity();
+        w.on_window_should_close(cx, move |_, cx| {
+            view.update(cx, |app, cx| app.allow_close(cx))
+                .unwrap_or(true)
+        });
+        let view = cx.weak_entity();
+        App::on_action(cx, move |_: &shell::Quit, cx| {
+            if view
+                .update(cx, |app, cx| app.allow_close(cx))
+                .unwrap_or(true)
+            {
+                cx.quit();
+            }
+        });
         let search =
             cx.new(|cx| InputState::new(w, cx).placeholder(i18n::t("header.search_placeholder")));
         let host_search =
@@ -488,10 +505,31 @@ impl JetMan {
         cx.spawn(async move |entity, cx| {
             while let Ok(event) = rx.recv().await {
                 let updated = entity.update(cx, |app, cx| {
-                    app.handle_worker_event(event, cx);
+                    // Re-filter and publish a single snapshot for each burst, while
+                    // keeping status, breakpoint and check events in delivery order.
+                    let mut traffic = false;
+                    let queued = rx.len().min(127);
+                    for event in
+                        std::iter::once(event).chain((0..queued).map_while(|_| rx.try_recv().ok()))
+                    {
+                        if traffic && !matches!(event, WorkerEvent::Exchange(_)) {
+                            app.flush_traffic(cx);
+                        }
+                        traffic = matches!(event, WorkerEvent::Exchange(_));
+                        app.handle_worker_event(event, cx);
+                    }
+                    if traffic {
+                        app.flush_traffic(cx);
+                    }
+                    cx.notify();
                 });
                 if updated.is_err() {
                     break;
+                }
+                if !rx.is_empty() {
+                    cx.background_executor()
+                        .timer(Duration::from_millis(1))
+                        .await;
                 }
             }
         })
@@ -548,11 +586,13 @@ impl JetMan {
             .to_ascii_lowercase()
             .as_str()
         {
+            "start" => Page::Start,
             "compose" => Page::Compose,
             "rules" => Page::Rules,
             "compare" => Page::Compare,
             "mobile" => Page::Mobile,
             "settings" => Page::Settings,
+            "" if initial_store.is_empty() => Page::Start,
             _ => Page::Traffic,
         };
         let initial_settings_tab = match std::env::var("JETMAN_SETTINGS_TAB")
@@ -598,10 +638,12 @@ impl JetMan {
             prefs,
             rules,
             worker_tx: worker.tx.clone(),
+            recording: worker.recording.clone(),
             ca_cert_path: worker.ca_cert_path.clone(),
             ca_fingerprint: worker.ca_fingerprint.clone(),
             lan_ip,
             mobile_tab: MobilePlatform::Ios,
+            mobile_https: false,
             proxy_status: default_status,
             store: initial_store,
             filtered_ids: Arc::new(initial_ids),
@@ -649,9 +691,7 @@ impl JetMan {
             repeat_conc_input,
             repeat_delay_input,
             repeat_stats: None,
-            sys_proxy,
-            sys_proxy_active: false,
-            sys_proxy_service: None,
+            start: start::StartState::default(),
             mcp_status: initial_mcp,
             settings_tab: initial_settings_tab,
             glass_slider,
@@ -669,11 +709,34 @@ impl JetMan {
         }
     }
 
+    fn flush_traffic(&mut self, cx: &mut Context<Self>) {
+        if !self.finish_check(cx) {
+            self.rebuild_filter(cx);
+        }
+        self.sync_mcp_snapshot();
+    }
+
     fn handle_worker_event(&mut self, event: WorkerEvent, cx: &mut Context<Self>) {
         match event {
-            WorkerEvent::Status(status) => {
+            WorkerEvent::RecoveryRequired => self.recover_on_launch(cx),
+            WorkerEvent::Status(mut status) => {
+                let changed = self.proxy_status.listening != status.listening
+                    || self.proxy_status.addr != status.addr;
+                // A status snapshot may predate the user's latest pause.
+                status.recording = self.recording.load(std::sync::atomic::Ordering::Acquire);
                 self.proxy_status = status;
+                if changed {
+                    self.start.status.effective = false;
+                    self.refresh_setup(cx);
+                }
             }
+            WorkerEvent::Setup(action, status, error) => {
+                self.setup_finished(action, status, error, cx)
+            }
+            WorkerEvent::CaptureChecked(attempt, result) => {
+                self.capture_checked(attempt, result, cx)
+            }
+            WorkerEvent::BrowserState(open, error) => self.browser_state(open, error, cx),
             WorkerEvent::McpStatus(status) => {
                 self.mcp_status = status;
                 if self.mcp_status.running {
@@ -681,9 +744,8 @@ impl JetMan {
                 }
             }
             WorkerEvent::Exchange(ex) => {
+                self.observe_capture(&ex);
                 self.store.upsert(*ex);
-                self.rebuild_filter(cx);
-                self.sync_mcp_snapshot();
             }
             WorkerEvent::ComposeResult(ex) => {
                 let id = ex.id;
@@ -743,7 +805,6 @@ impl JetMan {
                 self.notify_toast(err, NoticeKind::Error, cx);
             }
         }
-        cx.notify();
     }
 
     pub fn rebuild_filter(&mut self, cx: &App) {
@@ -1029,8 +1090,22 @@ impl JetMan {
         cx.notify();
     }
 
-    pub fn toggle_allow_lan(&mut self, cx: &mut Context<Self>) {
+    pub fn toggle_allow_lan(&mut self, w: &mut Window, cx: &mut Context<Self>) {
+        if self.start.browser_busy() {
+            self.notify_toast(i18n::t("start.close_before_lan"), NoticeKind::Info, cx);
+            return;
+        }
+        if self.start.proxy_busy()
+            || self.start.status.owned_service.is_some()
+            || self.start.status.pending_recovery
+        {
+            self.notify_toast(i18n::t("start.restore_before_lan"), NoticeKind::Info, cx);
+            return;
+        }
         let next = !self.prefs.allow_lan;
+        if next {
+            self.prepare_capture(w, cx);
+        }
         self.prefs.allow_lan = next;
         self.save_prefs();
         self.lan_ip = detect_lan_ipv4();
@@ -1038,22 +1113,7 @@ impl JetMan {
             port: self.prefs.proxy_port,
             allow_lan: next,
         });
-        self.notify_toast(
-            if next {
-                format!(
-                    "LAN access enabled on {}:{}",
-                    self.lan_ip.as_deref().unwrap_or("0.0.0.0"),
-                    self.prefs.proxy_port
-                )
-            } else {
-                format!(
-                    "Switched to loopback-only 127.0.0.1:{}",
-                    self.prefs.proxy_port
-                )
-            },
-            NoticeKind::Success,
-            cx,
-        );
+        self.notify_toast(i18n::t("mobile.guide.requested"), NoticeKind::Info, cx);
     }
 
     pub fn toggle_sort(&mut self, col: SortColumn, multi: bool, cx: &mut Context<Self>) {
@@ -1171,61 +1231,6 @@ impl JetMan {
             NoticeKind::Info,
             cx,
         );
-    }
-
-    pub fn toggle_system_proxy(&mut self, w: &mut Window, cx: &mut Context<Self>) {
-        let currently_on = self.sys_proxy_active;
-        if currently_on {
-            let res = self
-                .sys_proxy
-                .lock()
-                .map_err(|_| anyhow::anyhow!("system proxy lock error"))
-                .and_then(|mut mgr| mgr.disable_and_restore(&self.root));
-            match res {
-                Ok(()) => {
-                    self.sys_proxy_active = false;
-                    self.sys_proxy_service = None;
-                    self.notify_toast(
-                        "System proxy disabled & previous settings restored",
-                        NoticeKind::Success,
-                        cx,
-                    );
-                }
-                Err(err) => {
-                    self.notify_toast(format!("Restore failed: {err}"), NoticeKind::Error, cx);
-                }
-            }
-        } else {
-            let port = self.proxy_status.addr.port();
-            let res = self
-                .sys_proxy
-                .lock()
-                .map_err(|_| anyhow::anyhow!("system proxy lock error"))
-                .and_then(|mut mgr| mgr.enable(&self.root, port));
-            match res {
-                Ok(status) => {
-                    self.sys_proxy_active = true;
-                    self.sys_proxy_service = Some(status.service.clone());
-                    let mut msg = format!(
-                        "System proxy enabled on {} → 127.0.0.1:{port}",
-                        status.service
-                    );
-                    if let Some(prev) = status.previous_upstream_hint
-                        && self.prefs.upstream_proxy.trim().is_empty()
-                    {
-                        self.set_upstream_proxy(prev.clone(), w, cx);
-                        msg = format!(
-                            "System proxy ON ({}) · auto-chained prior proxy {prev} as upstream",
-                            status.service
-                        );
-                    }
-                    self.notify_toast(msg, NoticeKind::Success, cx);
-                }
-                Err(err) => {
-                    self.notify_toast(format!("System proxy error: {err}"), NoticeKind::Error, cx);
-                }
-            }
-        }
     }
 
     pub fn open_new_rule_editor(&mut self, w: &mut Window, cx: &mut Context<Self>) {
@@ -1427,10 +1432,9 @@ impl JetMan {
 
     pub fn toggle_recording(&mut self, cx: &mut Context<Self>) {
         let next = !self.proxy_status.recording;
+        self.recording
+            .store(next, std::sync::atomic::Ordering::Release);
         self.proxy_status.recording = next;
-        let _ = self
-            .worker_tx
-            .try_send(WorkerCommand::Proxy(ProxyCommand::SetRecording(next)));
         self.notify_toast(
             if next {
                 i18n::t("header.recording")
@@ -1443,7 +1447,9 @@ impl JetMan {
     }
 
     pub fn toggle_ssl_decrypt(&mut self, cx: &mut Context<Self>) {
-        let next = !self.prefs.ssl_decrypt_all;
+        let next = !self.proxy_status.ssl_decrypt_all;
+        // A device or a dedicated browser can trust our CA independently of macOS.
+        self.start.tls_selected = true;
         self.prefs.ssl_decrypt_all = next;
         self.proxy_status.ssl_decrypt_all = next;
         self.save_prefs();
@@ -1462,7 +1468,18 @@ impl JetMan {
     }
 
     pub fn set_upstream_proxy(&mut self, value: String, w: &mut Window, cx: &mut Context<Self>) {
+        if self.start.proxy_busy() || self.start.status.owned_service.is_some() {
+            self.notify_toast(i18n::t("start.upstream_locked"), NoticeKind::Info, cx);
+            return;
+        }
         let trimmed = value.trim().to_string();
+        if !trimmed.is_empty()
+            && jetman_proxy::ProxyEndpoint::for_listener(&trimmed, self.proxy_status.addr.port())
+                .is_err()
+        {
+            self.notify_toast(i18n::t("settings.proxy.invalid"), NoticeKind::Error, cx);
+            return;
+        }
         self.prefs.upstream_proxy = trimmed.clone();
         self.save_prefs();
         self.upstream_input
@@ -1472,11 +1489,11 @@ impl JetMan {
         let _ = self
             .worker_tx
             .try_send(WorkerCommand::Proxy(ProxyCommand::SetUpstream(opt)));
-        let msg = if trimmed.is_empty() {
-            "Upstream proxy cleared (direct)".into()
+        let msg = i18n::t(if trimmed.is_empty() {
+            "settings.proxy.direct"
         } else {
-            format!("Chained upstream proxy → {trimmed}")
-        };
+            "settings.proxy.upstream_applied"
+        });
         self.notify_toast(msg, NoticeKind::Success, cx);
     }
 
@@ -1519,11 +1536,8 @@ impl JetMan {
     }
 
     pub fn copy_targeted_shell_env(&mut self, cx: &mut Context<Self>) {
-        let snippet = targeted_capture_snippet(
-            &self.proxy_status.addr.to_string(),
-            &self.ca_cert_path,
-            self.shell_kind,
-        );
+        let snippet =
+            targeted_capture_snippet(&self.loopback_addr(), &self.ca_cert_path, self.shell_kind);
         cx.write_to_clipboard(ClipboardItem::new_string(snippet));
         self.notify_toast(i18n::t("header.env_copied"), NoticeKind::Success, cx);
     }

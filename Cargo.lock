@@ -3727,9 +3727,13 @@ name = "jetman-os"
 version = "0.1.0"
 dependencies = [
  "anyhow",
+ "core-foundation",
  "directories",
+ "security-framework-sys",
  "serde",
  "serde_json",
+ "system-configuration-sys",
+ "tempfile",
 ]
 
 [[package]]
@@ -3751,6 +3755,7 @@ dependencies = [
  "jetman-os",
  "jetman-rules",
  "jiff 0.2.46",
+ "percent-encoding",
  "rcgen",
  "rustls",
  "rustls-pki-types",

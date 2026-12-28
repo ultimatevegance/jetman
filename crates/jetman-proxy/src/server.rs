@@ -2,7 +2,7 @@ use crate::{
     ca::CertificateAuthority,
     portal::{ProxyBody, full_body, is_portal_request, serve_portal},
     throttle::ThrottleConfig,
-    upstream::{connect_upstream_tcp, open_upstream_http},
+    upstream::{ProxyEndpoint, connect_upstream_tcp, open_upstream_http, upstream_label},
     websocket::WsFrameParser,
 };
 use anyhow::{Context, Result};
@@ -43,7 +43,7 @@ use std::{
 };
 use tokio::{
     io::{AsyncReadExt, AsyncWriteExt, copy_bidirectional},
-    net::TcpListener,
+    net::{TcpListener, TcpStream},
     sync::{Mutex, mpsc, oneshot},
 };
 use tokio_rustls::TlsAcceptor;
@@ -138,7 +138,7 @@ pub enum ProxyCommand {
 
 struct SharedState {
     next_bp_id: AtomicU64,
-    recording: AtomicBool,
+    recording: Arc<AtomicBool>,
     ssl_decrypt_all: AtomicBool,
     ssl_hosts: RwLock<Vec<String>>,
     ssl_bypass_hosts: RwLock<Vec<String>>,
@@ -238,6 +238,18 @@ impl ProxyServer {
         rules: RuleSet,
         events: Sender<ProxyEvent>,
     ) -> Result<Self> {
+        Self::start_with_recording(config, ca, rules, events, Arc::new(AtomicBool::new(true))).await
+    }
+
+    /// Share the recording switch across listeners. A pause must take effect
+    /// even while the worker is waiting for network settings authorization.
+    pub async fn start_with_recording(
+        config: ProxyConfig,
+        ca: Arc<CertificateAuthority>,
+        rules: RuleSet,
+        events: Sender<ProxyEvent>,
+        recording: Arc<AtomicBool>,
+    ) -> Result<Self> {
         let bind_addr = if config.allow_lan {
             SocketAddr::from(([0, 0, 0, 0], config.listen_addr.port()))
         } else {
@@ -247,10 +259,17 @@ impl ProxyServer {
             .await
             .with_context(|| format!("bind proxy listener on {bind_addr}"))?;
         let bound_addr = listener.local_addr()?;
+        if let Some(raw) = config
+            .upstream_proxy
+            .as_deref()
+            .filter(|s| !s.trim().is_empty())
+        {
+            ProxyEndpoint::for_listener(raw, bound_addr.port())?;
+        }
 
         let state = Arc::new(SharedState {
             next_bp_id: AtomicU64::new(1),
-            recording: AtomicBool::new(true),
+            recording,
             ssl_decrypt_all: AtomicBool::new(config.ssl_decrypt_all),
             ssl_hosts: RwLock::new(config.ssl_hosts),
             ssl_bypass_hosts: RwLock::new(config.ssl_bypass_hosts),
@@ -332,6 +351,11 @@ impl ProxyServer {
                 }
             }
             ProxyCommand::SetUpstream(up) => {
+                if let Some(raw) = up.as_deref().filter(|s| !s.trim().is_empty())
+                    && ProxyEndpoint::for_listener(raw, self.addr().port()).is_err()
+                {
+                    return;
+                }
                 if let Ok(mut guard) = self.state.upstream_proxy.write() {
                     *guard = up.filter(|s| !s.trim().is_empty());
                 }
@@ -366,6 +390,140 @@ impl Drop for ProxyServer {
     }
 }
 
+pub const CAPTURE_CHECK_URL: &str = "http://jetman.test/jetman-check";
+const CHECK_JSON: &str = r#"{"proxy":"JetMan","status":200,"local":true}"#;
+
+pub fn capture_check_url(attempt: Uuid) -> String {
+    format!("{CAPTURE_CHECK_URL}?check={attempt}")
+}
+
+fn is_capture_check_uri(uri: &str) -> bool {
+    let path = match uri.split_once('?') {
+        None => uri,
+        Some((path, query)) => {
+            let Some(id) = query.strip_prefix("check=") else {
+                return false;
+            };
+            if id.len() != 36 || Uuid::parse_str(id).is_err() {
+                return false;
+            }
+            path
+        }
+    };
+    matches!(
+        path,
+        CAPTURE_CHECK_URL | "http://jetman.test:80/jetman-check" | "/jetman-check"
+    )
+}
+
+/// Send a single absolute-form request directly to the loopback proxy.
+pub async fn check_capture(port: u16, attempt: Uuid) -> Result<()> {
+    tokio::time::timeout(Duration::from_secs(5), async {
+        let tcp = TcpStream::connect(SocketAddr::from(([127, 0, 0, 1], port))).await?;
+        let (mut sender, conn) = hyper::client::conn::http1::handshake(TokioIo::new(tcp)).await?;
+        tokio::spawn(conn);
+        let req = Request::builder()
+            .method(Method::GET)
+            .uri(capture_check_url(attempt))
+            .header("host", "jetman.test")
+            .header("user-agent", "JetMan/1")
+            .header("connection", "close")
+            .body(full_body(Bytes::new()))?;
+        let res = sender.send_request(req).await?;
+        anyhow::ensure!(res.status() == StatusCode::OK, "HTTP {}", res.status());
+        anyhow::ensure!(
+            res.headers()
+                .get("content-type")
+                .is_some_and(|v| v == "application/json"),
+            "Unexpected capture check content type"
+        );
+        let mut body = res.into_body();
+        let mut remaining = CHECK_JSON.as_bytes();
+        while let Some(frame) = body.frame().await {
+            if let Some(data) = frame?.data_ref() {
+                remaining = remaining
+                    .strip_prefix(data.as_ref())
+                    .context("Unexpected capture check body")?;
+            }
+        }
+        anyhow::ensure!(remaining.is_empty(), "Incomplete capture check body");
+        Ok(())
+    })
+    .await
+    .context("Capture check timed out")?
+}
+
+fn header_entries(headers: &http::HeaderMap) -> Vec<HeaderEntry> {
+    headers
+        .iter()
+        .map(|(k, v)| HeaderEntry::new(k.as_str(), v.to_str().unwrap_or("<binary>")))
+        .collect()
+}
+
+fn capture_check_response(
+    state: &SharedState,
+    req: &Request<Incoming>,
+    peer_app: Option<&str>,
+) -> Response<ProxyBody> {
+    let unavailable = || {
+        Response::builder()
+            .status(StatusCode::SERVICE_UNAVAILABLE)
+            .header("cache-control", "no-store")
+            .body(full_body(Bytes::new()))
+            .unwrap()
+    };
+    if !state.recording.load(Ordering::Relaxed) {
+        return unavailable();
+    }
+    let started_at = Timestamp::now();
+    let t0 = Instant::now();
+    let request_headers = header_entries(req.headers());
+    let response = Response::builder()
+        .status(StatusCode::OK)
+        .header("content-type", "application/json")
+        .header("content-length", CHECK_JSON.len())
+        .header("cache-control", "no-store")
+        .body(full_body(CHECK_JSON))
+        .unwrap();
+    let exchange = HttpExchange {
+        id: HttpExchange::allocate_id(),
+        uuid: Uuid::new_v4(),
+        started_at,
+        client_app: resolve_client_app(peer_app, &request_headers),
+        method: req.method().to_string(),
+        scheme: "http".into(),
+        host: "jetman.test".into(),
+        port: 80,
+        path: req.uri().path().into(),
+        query: req.uri().query().map(str::to_owned),
+        protocol: ProtocolKind::Http1,
+        decrypted: false,
+        status: Some(response.status().as_u16()),
+        reason: Some("OK".into()),
+        request_headers,
+        response_headers: header_entries(response.headers()),
+        request_body: BodyData::default(),
+        response_body: BodyData::from_bytes(CHECK_JSON.as_bytes().to_vec(), None),
+        ws_frames: vec![],
+        timing: TimingMetrics {
+            total_ms: Some(t0.elapsed().as_secs_f64() * 1000.0),
+            ..Default::default()
+        },
+        mutations: vec![],
+        upstream: None,
+        error: None,
+        completed: true,
+    };
+    if state
+        .events
+        .try_send(ProxyEvent::Exchange(Box::new(exchange)))
+        .is_err()
+    {
+        return unavailable();
+    }
+    response
+}
+
 async fn handle_proxy_request(
     state: Arc<SharedState>,
     req: Request<Incoming>,
@@ -391,6 +549,22 @@ async fn handle_proxy_request(
     let Ok(url) = url else {
         return Ok(error_response(StatusCode::BAD_REQUEST, "Invalid proxy URL"));
     };
+
+    // Keep incidental browser requests (e.g. favicon.ico) off the network too.
+    if url.host_str() == Some("jetman.test") {
+        if req.method() == Method::GET
+            && is_capture_check_uri(&raw_uri)
+            && req
+                .headers()
+                .get("host")
+                .is_some_and(|v| v == "jetman.test" || v == "jetman.test:80")
+            && !req.headers().contains_key("transfer-encoding")
+            && req.headers().get("content-length").is_none_or(|v| v == "0")
+        {
+            return Ok(capture_check_response(&state, &req, peer_app.as_deref()));
+        }
+        return Ok(error_response(StatusCode::NOT_FOUND, ""));
+    }
 
     if is_portal_request(&url, state.addr.port(), is_origin_form) {
         return Ok(serve_portal(&url, &state.ca));
@@ -458,7 +632,7 @@ async fn handle_connect(
                         ws_frames: vec![],
                         timing: TimingMetrics::default(),
                         mutations: vec![],
-                        upstream,
+                        upstream: upstream_label(upstream.as_deref()),
                         error: Some(format!(
                             "Client rejected TLS certificate for {host_clone} (likely SSL Pinning or untrusted CA): {err}. Add `{host_clone}` to SSL Bypass to passthrough."
                         )),
@@ -503,90 +677,71 @@ async fn handle_connect(
         let id = HttpExchange::allocate_id();
         let started_at = Timestamp::now();
         let upstream = state.upstream_proxy.read().ok().and_then(|g| g.clone());
-        let state_clone = state.clone();
-        let host_clone = host.clone();
-        let app_clone = peer_app;
+        let events = state
+            .recording
+            .load(Ordering::Relaxed)
+            .then(|| state.events.clone());
         tokio::spawn(async move {
             let t0 = Instant::now();
             let Ok(upgraded) = hyper::upgrade::on(req).await else {
                 return;
             };
             let mut client_io = TokioIo::new(upgraded);
-            match connect_upstream_tcp(&host_clone, port, upstream.as_deref()).await {
+            let mut exchange = HttpExchange {
+                id,
+                uuid: Uuid::new_v4(),
+                started_at,
+                client_app: peer_app,
+                method: "CONNECT".into(),
+                scheme: "https".into(),
+                host,
+                port,
+                path: "/".into(),
+                query: None,
+                protocol: ProtocolKind::HttpsTunnel,
+                decrypted: false,
+                status: None,
+                reason: None,
+                request_headers: vec![],
+                response_headers: vec![],
+                request_body: BodyData::default(),
+                response_body: BodyData::default(),
+                ws_frames: vec![],
+                timing: TimingMetrics::default(),
+                mutations: vec![],
+                upstream: upstream_label(upstream.as_deref()),
+                error: None,
+                completed: false,
+            };
+            match connect_upstream_tcp(&exchange.host, port, upstream.as_deref()).await {
                 Ok((mut server_io, dns_ms, connect_ms)) => {
-                    let copied = copy_bidirectional(&mut client_io, &mut server_io).await;
-                    let (tx, rx) = copied.unwrap_or((0, 0));
-                    let total_ms = t0.elapsed().as_secs_f64() * 1000.0;
-                    state_clone.emit_exchange(HttpExchange {
-                        id,
-                        uuid: Uuid::new_v4(),
-                        started_at,
-                        client_app: app_clone,
-                        method: "CONNECT".into(),
-                        scheme: "https".into(),
-                        host: host_clone,
-                        port,
-                        path: "/".into(),
-                        query: None,
-                        protocol: ProtocolKind::HttpsTunnel,
-                        decrypted: false,
-                        status: Some(200),
-                        reason: Some("Tunnel Established".into()),
-                        request_headers: vec![],
-                        response_headers: vec![],
-                        request_body: BodyData {
-                            bytes: vec![],
-                            total_len: tx as usize,
-                            truncated: true,
-                            content_encoding: None,
-                        },
-                        response_body: BodyData {
-                            bytes: vec![],
-                            total_len: rx as usize,
-                            truncated: true,
-                            content_encoding: None,
-                        },
-                        ws_frames: vec![],
-                        timing: TimingMetrics {
-                            dns_ms,
-                            connect_ms: Some(connect_ms),
-                            total_ms: Some(total_ms),
-                            ..Default::default()
-                        },
-                        mutations: vec![],
-                        upstream,
-                        error: None,
-                        completed: true,
-                    });
+                    exchange.status = Some(200);
+                    exchange.reason = Some("Tunnel Established".into());
+                    exchange.timing.dns_ms = dns_ms;
+                    exchange.timing.connect_ms = Some(connect_ms);
+                    exchange.request_body.truncated = true;
+                    exchange.response_body.truncated = true;
+                    if let Some(tx) = &events {
+                        let _ = tx.try_send(ProxyEvent::Exchange(Box::new(exchange.clone())));
+                    }
+                    match copy_bidirectional(&mut client_io, &mut server_io).await {
+                        Ok((tx, rx)) => {
+                            exchange.request_body.total_len = tx as usize;
+                            exchange.response_body.total_len = rx as usize;
+                        }
+                        Err(err) => exchange.error = Some(err.to_string()),
+                    }
                 }
                 Err(err) => {
-                    state_clone.emit_exchange(HttpExchange {
-                        id,
-                        uuid: Uuid::new_v4(),
-                        started_at,
-                        client_app: None,
-                        method: "CONNECT".into(),
-                        scheme: "https".into(),
-                        host: host_clone,
-                        port,
-                        path: "/".into(),
-                        query: None,
-                        protocol: ProtocolKind::HttpsTunnel,
-                        decrypted: false,
-                        status: Some(502),
-                        reason: Some("Bad Gateway".into()),
-                        request_headers: vec![],
-                        response_headers: vec![],
-                        request_body: BodyData::default(),
-                        response_body: BodyData::default(),
-                        ws_frames: vec![],
-                        timing: TimingMetrics::default(),
-                        mutations: vec![],
-                        upstream,
-                        error: Some(err.to_string()),
-                        completed: true,
-                    });
+                    exchange.status = Some(502);
+                    exchange.reason = Some("Bad Gateway".into());
+                    exchange.error = Some(err.to_string());
                 }
+            }
+            if let Some(tx) = events {
+                exchange.completed = true;
+                exchange.timing.total_ms = Some(t0.elapsed().as_secs_f64() * 1000.0);
+                let _ = tx.try_send(ProxyEvent::Exchange(Box::new(exchange)));
             }
         });
     }
@@ -614,11 +769,7 @@ async fn process_http_exchange(
     let started_at = Timestamp::now();
     let method = req.method().as_str().to_string();
     let client_is_h2 = req.version() == http::Version::HTTP_2;
-    let initial_headers: Vec<HeaderEntry> = req
-        .headers()
-        .iter()
-        .map(|(k, v)| HeaderEntry::new(k.as_str(), v.to_str().unwrap_or("<binary>")))
-        .collect();
+    let initial_headers = header_entries(req.headers());
 
     // Handle live WebSocket (WS and decrypted WSS) upgrades with passive RFC 6455 frame capture
     if is_websocket_upgrade(&initial_headers) {
@@ -655,7 +806,8 @@ async fn process_http_exchange(
     let (mut req_body, req_body_total_len) =
         read_body_bounded(req.into_body(), MAX_REQUEST_BODY_BYTES).await;
 
-    let upstream = state.upstream_proxy.read().ok().and_then(|g| g.clone());
+    let route = state.upstream_proxy.read().ok().and_then(|g| g.clone());
+    let upstream = upstream_label(route.as_deref());
     let req_rule_out = state
         .rules
         .read()
@@ -922,7 +1074,7 @@ async fn process_http_exchange(
         &final_url,
         &req_headers,
         req_body.clone(),
-        upstream.as_deref(),
+        route.as_deref(),
         false,
     )
     .await
@@ -1415,7 +1567,8 @@ async fn handle_websocket_upgrade(
     decrypted: bool,
     peer_app: Option<String>,
 ) -> Response<ProxyBody> {
-    let upstream = state.upstream_proxy.read().ok().and_then(|g| g.clone());
+    let route = state.upstream_proxy.read().ok().and_then(|g| g.clone());
+    let upstream = upstream_label(route.as_deref());
     let host = url.host_str().unwrap_or("localhost").to_string();
     let scheme = if decrypted || url.scheme() == "https" {
         "wss".to_string()
@@ -1433,7 +1586,7 @@ async fn handle_websocket_upgrade(
         &url,
         &req_headers,
         Vec::new(),
-        upstream.as_deref(),
+        route.as_deref(),
         true,
     )
     .await
@@ -1697,6 +1850,156 @@ mod tests {
         .await
         .unwrap();
         (proxy, rx)
+    }
+
+    async fn next_exchange(rx: &async_channel::Receiver<ProxyEvent>) -> Box<HttpExchange> {
+        loop {
+            if let ProxyEvent::Exchange(ex) = rx.recv().await.unwrap() {
+                return ex;
+            }
+        }
+    }
+
+    #[tokio::test]
+    async fn capture_check_is_local_recorded_once_and_rejects_pause() {
+        let (proxy, rx) = loopback_proxy().await;
+        let port = proxy.addr().port();
+        proxy.apply_command(ProxyCommand::SetUpstream(Some("http://127.0.0.1:0".into())));
+        proxy.apply_command(ProxyCommand::SetThrottle(ThrottleConfig {
+            drop_rate_pct: 100,
+            ..Default::default()
+        }));
+        proxy.apply_command(ProxyCommand::UpdateRules(RuleSet {
+            rules: vec![Rule {
+                name: "Inject".into(),
+                enabled: true,
+                host: Some("jetman.test".into()),
+                path: None,
+                method: None,
+                action: RuleAction::SetRequestHeader {
+                    header: "X-Injected".into(),
+                    value: "yes".into(),
+                },
+            }],
+        }));
+        let attempt = Uuid::new_v4();
+        check_capture(port, attempt).await.unwrap();
+        let ex = tokio::time::timeout(Duration::from_secs(1), next_exchange(&rx))
+            .await
+            .unwrap();
+        assert!(ex.completed && ex.upstream.is_none() && ex.mutations.is_empty());
+        assert_eq!(ex.status, Some(200));
+        assert_eq!(ex.host, "jetman.test");
+        assert_eq!(ex.path, "/jetman-check");
+        assert_eq!(ex.url(), capture_check_url(attempt));
+        assert_eq!(ex.response_body.bytes, CHECK_JSON.as_bytes());
+        assert!(
+            ex.request_headers
+                .iter()
+                .any(|h| h.name == "host" && h.value == "jetman.test")
+        );
+        assert!(
+            ex.response_headers
+                .iter()
+                .any(|h| h.name == "content-type" && h.value == "application/json")
+        );
+        proxy.apply_command(ProxyCommand::SetRecording(false));
+        assert!(
+            check_capture(port, Uuid::new_v4())
+                .await
+                .unwrap_err()
+                .to_string()
+                .contains("503")
+        );
+        while let Ok(event) = rx.try_recv() {
+            assert!(!matches!(event, ProxyEvent::Exchange(_)));
+        }
+    }
+
+    #[test]
+    fn capture_check_accepts_only_the_reserved_path_and_optional_attempt() {
+        let url = capture_check_url(Uuid::new_v4());
+        assert!(is_capture_check_uri(&url));
+        assert!(is_capture_check_uri(CAPTURE_CHECK_URL));
+        assert!(is_capture_check_uri("/jetman-check"));
+        assert!(!is_capture_check_uri(&format!("{url}&more=1")));
+        assert!(!is_capture_check_uri("/jetman-check?check=bad"));
+        assert!(!is_capture_check_uri("/jetman-check?other=1"));
+        assert!(!is_capture_check_uri("/favicon.ico"));
+    }
+
+    #[tokio::test]
+    async fn capture_check_rejects_unrelated_http_success() {
+        let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
+        let port = listener.local_addr().unwrap().port();
+        let attempt = Uuid::new_v4();
+        let server = tokio::spawn(async move {
+            let (mut sock, _) = listener.accept().await.unwrap();
+            let mut headers = Vec::new();
+            while !headers.ends_with(b"\r\n\r\n") {
+                headers.push(sock.read_u8().await.unwrap());
+            }
+            let request = format!("GET {} HTTP/1.1\r\n", capture_check_url(attempt));
+            assert!(headers.starts_with(request.as_bytes()));
+            sock.write_all(
+                b"HTTP/1.1 200 OK\r\nContent-Type: application/json\r\nContent-Length: 2\r\n\r\n{}",
+            )
+            .await
+            .unwrap();
+        });
+        assert!(check_capture(port, attempt).await.is_err());
+        server.await.unwrap();
+    }
+
+    #[tokio::test]
+    async fn tunnel_is_visible_before_eof_and_keeps_its_recording_decision() {
+        tokio::time::timeout(Duration::from_secs(5), async {
+            let (proxy, rx) = loopback_proxy().await;
+            proxy.apply_command(ProxyCommand::SetSslDecryptAll(false));
+            let origin = TcpListener::bind("127.0.0.1:0").await.unwrap();
+            let addr = origin.local_addr().unwrap();
+            for recording in [true, false] {
+                let mut client = TcpStream::connect(proxy.addr()).await.unwrap();
+                let req = format!("CONNECT {addr} HTTP/1.1\r\nHost: {addr}\r\n\r\n");
+                client.write_all(req.as_bytes()).await.unwrap();
+                let (mut sock, _) = origin.accept().await.unwrap();
+                let mut headers = Vec::new();
+                while !headers.ends_with(b"\r\n\r\n") {
+                    headers.push(client.read_u8().await.unwrap());
+                }
+                assert!(headers.starts_with(b"HTTP/1.1 200"));
+                let pending = if recording {
+                    let ex = next_exchange(&rx).await;
+                    assert!(!ex.completed);
+                    assert_eq!(ex.status, Some(200));
+                    assert_eq!(ex.protocol, ProtocolKind::HttpsTunnel);
+                    Some(ex)
+                } else {
+                    None
+                };
+                proxy.apply_command(ProxyCommand::SetRecording(!recording));
+                client.write_all(b"a").await.unwrap();
+                assert_eq!(sock.read_u8().await.unwrap(), b'a');
+                sock.write_all(b"bc").await.unwrap();
+                client.shutdown().await.unwrap();
+                sock.shutdown().await.unwrap();
+                let mut bytes = Vec::new();
+                client.read_to_end(&mut bytes).await.unwrap();
+                assert_eq!(bytes, b"bc");
+                if let Some(open) = pending {
+                    let done = next_exchange(&rx).await;
+                    assert!(done.completed && done.error.is_none());
+                    assert_eq!((open.id, open.uuid), (done.id, done.uuid));
+                    assert_eq!(done.request_body.total_len, 1);
+                    assert_eq!(done.response_body.total_len, 2);
+                }
+                while let Ok(event) = rx.try_recv() {
+                    assert!(!matches!(event, ProxyEvent::Exchange(_)));
+                }
+            }
+        })
+        .await
+        .unwrap();
     }
 
     async fn start_request(

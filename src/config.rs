@@ -87,7 +87,7 @@ pub struct Preferences {
     pub proxy_port: u16,
     #[serde(default)]
     pub allow_lan: bool,
-    #[serde(default = "default_true")]
+    #[serde(default)]
     pub ssl_decrypt_all: bool,
     #[serde(default = "default_ssl_bypass")]
     pub ssl_bypass_hosts: Vec<String>,
@@ -157,7 +157,7 @@ impl Default for Preferences {
             collapsed: false,
             proxy_port: default_proxy_port(),
             allow_lan: false,
-            ssl_decrypt_all: true,
+            ssl_decrypt_all: false,
             ssl_bypass_hosts: default_ssl_bypass(),
             upstream_proxy: String::new(),
             redact_exports: true,

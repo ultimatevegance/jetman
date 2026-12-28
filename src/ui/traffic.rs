@@ -47,6 +47,7 @@ impl TrafficLayout {
 }
 
 enum TreeRows {
+    Pinned(Vec<DomainBucket>, Vec<AppBucket>),
     Domains(Vec<DomainBucket>),
     Apps(Vec<AppBucket>),
 }
@@ -60,17 +61,35 @@ struct TreeList {
 
 impl RenderOnce for TreeList {
     fn render(self, window: &mut Window, cx: &mut App) -> impl IntoElement {
-        // Keep both handles alive while switching between the two lists.
-        let handles = window.use_keyed_state("tree-scroll", cx, |_, _| {
-            (
-                UniformListScrollHandle::new(),
-                UniformListScrollHandle::new(),
-            )
-        });
-        let (domains, apps) = handles.read(cx);
-        let (id, len, scroll) = match &self.rows {
-            TreeRows::Domains(rows) => ("domain-rows", rows.len(), domains),
-            TreeRows::Apps(rows) => ("app-rows", rows.len(), apps),
+        // Pins stay visible and scroll independently of the two tabs.
+        let (id, len, scroll, container) = match &self.rows {
+            TreeRows::Pinned(domains, apps) => {
+                let handle = window
+                    .use_keyed_state("pinned-scroll", cx, |_, _| UniformListScrollHandle::new());
+                (
+                    "pinned-rows",
+                    domains.len() + apps.len(),
+                    handle.read(cx).clone(),
+                    "pinned-tree",
+                )
+            }
+            rows => {
+                // Keep both handles alive when a tab temporarily leaves the tree.
+                let handles = window.use_keyed_state("tree-scroll", cx, |_, _| {
+                    (
+                        UniformListScrollHandle::new(),
+                        UniformListScrollHandle::new(),
+                    )
+                });
+                let (domains, apps) = handles.read(cx);
+                match rows {
+                    TreeRows::Domains(rows) => {
+                        ("domain-rows", rows.len(), domains.clone(), "domain-tree")
+                    }
+                    TreeRows::Apps(rows) => ("app-rows", rows.len(), apps.clone(), "domain-tree"),
+                    TreeRows::Pinned(..) => unreachable!(),
+                }
+            }
         };
         let list = uniform_list(id, len, move |range, _, cx| {
             self.view.update(cx, |app, cx| {
@@ -79,18 +98,18 @@ impl RenderOnce for TreeList {
                     .collect()
             })
         })
-        .track_scroll(scroll)
+        .track_scroll(&scroll)
         .size_full();
 
         col()
-            .id("domain-tree")
+            .id(container)
             .relative()
             .flex_1()
             .w_full()
             .min_h_0()
             .when(len > 0, |s| {
                 s.child(list).child(
-                    Scrollbar::vertical(scroll)
+                    Scrollbar::vertical(&scroll)
                         .viewport_from_layout()
                         .mode(ScrollbarMode::Hover),
                 )
@@ -246,13 +265,16 @@ impl JetMan {
     }
 
     fn domain_tree(&self, width: f32, p: Palette, cx: &Context<Self>) -> Div {
-        let domains = self.store.domains();
-        let apps = self.store.apps();
+        let mut domains = self.store.domains();
+        let mut apps = self.store.apps();
+        let pinned_domains: Vec<_> = domains
+            .drain(..domains.partition_point(|d| d.pinned))
+            .collect();
+        let pinned_apps: Vec<_> = apps.drain(..apps.partition_point(|a| a.pinned)).collect();
+        let pinned_count = pinned_domains.len() + pinned_apps.len();
         let domain_count = domains.len();
         let app_count = apps.len();
         let mutated_count = self.store.all().iter().filter(|e| e.is_mutated()).count();
-        let pinned_count =
-            domains.iter().filter(|d| d.pinned).count() + apps.iter().filter(|a| a.pinned).count();
 
         let filter_row = |id: &'static str,
                           label: &'static str,
@@ -349,14 +371,6 @@ impl JetMan {
                         DomainFilter::All,
                     ))
                     .child(filter_row(
-                        "pinned",
-                        i18n::t("tree.pinned"),
-                        Icon::Pin,
-                        pinned_count,
-                        self.domain_filter == DomainFilter::Pinned,
-                        DomainFilter::Pinned,
-                    ))
-                    .child(filter_row(
                         "mutated",
                         i18n::t("tree.mutated"),
                         Icon::Bolt,
@@ -366,6 +380,34 @@ impl JetMan {
                     )),
             )
             .child(divider(p))
+            .when(
+                pinned_count > 0 || self.domain_filter == DomainFilter::Pinned,
+                |s| {
+                    s.child(
+                        col()
+                            .flex_shrink_0()
+                            .gap(px(3.))
+                            .child(filter_row(
+                                "pinned",
+                                i18n::t("tree.pinned"),
+                                Icon::Pin,
+                                pinned_count,
+                                self.domain_filter == DomainFilter::Pinned,
+                                DomainFilter::Pinned,
+                            ))
+                            .when(pinned_count > 0, |s| {
+                                s.child(col().h(px(pinned_count.min(5) as f32 * 29.)).child(
+                                    TreeList {
+                                        rows: TreeRows::Pinned(pinned_domains, pinned_apps),
+                                        view: cx.entity(),
+                                        palette: p,
+                                    },
+                                ))
+                            }),
+                    )
+                    .child(divider(p))
+                },
+            )
             .child(
                 row()
                     .p(px(3.))
@@ -387,28 +429,38 @@ impl JetMan {
     }
 
     fn tree_row(&self, rows: &TreeRows, i: usize, p: Palette, cx: &Context<Self>) -> Div {
-        let (name, pinned, mutations, errors, count) = match rows {
-            TreeRows::Domains(rows) => {
-                let b = &rows[i];
-                (&b.host, b.pinned, b.has_mutations, b.has_errors, b.count)
-            }
-            TreeRows::Apps(rows) => {
-                let b = &rows[i];
-                (&b.app, b.pinned, b.has_mutations, b.has_errors, b.count)
-            }
+        let (domains, apps): (&[DomainBucket], &[AppBucket]) = match rows {
+            TreeRows::Pinned(domains, apps) => (domains, apps),
+            TreeRows::Domains(domains) => (domains, &[]),
+            TreeRows::Apps(apps) => (&[], apps),
         };
-        let is_host = matches!(rows, TreeRows::Domains(_));
+        let is_host = i < domains.len();
+        let (name, pinned, mutations, errors, count) = if let Some(b) = domains.get(i) {
+            (&b.host, b.pinned, b.has_mutations, b.has_errors, b.count)
+        } else {
+            let b = &apps[i - domains.len()];
+            (&b.app, b.pinned, b.has_mutations, b.has_errors, b.count)
+        };
+        let last_pin = pinned && domains.len() + apps.len() == 1;
         let (pin_id, pin_label, select_id, selected) = if is_host {
             (
                 format!("pin-host-{name}"),
-                i18n::t("tree.pin_host"),
+                i18n::t(if pinned {
+                    "tree.unpin_host"
+                } else {
+                    "tree.pin_host"
+                }),
                 format!("host-sel-{name}"),
                 self.facet_filter.has_host(name),
             )
         } else {
             (
                 format!("pin-app-{name}"),
-                i18n::t("tree.pin_app"),
+                i18n::t(if pinned {
+                    "tree.unpin_app"
+                } else {
+                    "tree.pin_app"
+                }),
                 format!("app-sel-{name}"),
                 self.selected_app.as_ref() == Some(name),
             )
@@ -416,6 +468,8 @@ impl JetMan {
         let pin_name = name.clone();
         let pin = p
             .hit(SharedString::from(pin_id), pin_label)
+            .aria_selected(pinned)
+            .tooltip(move |w, cx| Tooltip::new(pin_label).build(w, cx))
             .size(px(18.))
             .justify_center()
             .rounded(px(4.))
@@ -431,8 +485,10 @@ impl JetMan {
                 } else {
                     app.store.toggle_pin_app(&pin_name);
                 }
-                app.rebuild_filter(cx);
-                cx.notify();
+                if last_pin && app.domain_filter == DomainFilter::Pinned {
+                    app.domain_filter = DomainFilter::All;
+                }
+                app.filters_changed(cx);
             }));
         let name = name.clone();
         let select = p
@@ -860,7 +916,7 @@ impl JetMan {
             } else {
                 i18n::t("empty.no_matches_title")
             };
-            let addr_str = self.proxy_status.addr.to_string();
+            let addr_str = self.loopback_addr();
             let empty_detail = if self.store.is_empty() {
                 i18n::tf("empty.listening_detail", &[("addr", &addr_str)])
             } else {
@@ -919,10 +975,36 @@ impl JetMan {
                                     .flex_shrink_0()
                                     .child(
                                         action(
+                                            "empty-start",
+                                            i18n::t("start.nav"),
+                                            Some(Icon::Rocket),
+                                            true,
+                                            p,
+                                        )
+                                        .on_click(
+                                            cx.listener(|app, _, _, cx| {
+                                                app.navigate(Page::Start, cx)
+                                            }),
+                                        ),
+                                    )
+                                    .child(
+                                        action(
+                                            "empty-test",
+                                            i18n::t("start.test"),
+                                            Some(Icon::Bolt),
+                                            false,
+                                            p,
+                                        )
+                                        .on_click(
+                                            cx.listener(|app, _, w, cx| app.test_capture(w, cx)),
+                                        ),
+                                    )
+                                    .child(
+                                        action(
                                             "empty-copy-env",
                                             i18n::t("empty.copy_env"),
                                             Some(Icon::Terminal),
-                                            true,
+                                            false,
                                             p,
                                         )
                                         .on_click(
@@ -1679,9 +1761,11 @@ impl JetMan {
         }
         stack
             .child(headers_card(
+                "req",
                 i18n::t("inspector.req_headers"),
                 &ex.request_headers,
                 p,
+                cx,
             ))
             .child(self.render_body_viewer(
                 "req",
@@ -1718,9 +1802,11 @@ impl JetMan {
         }
         stack
             .child(headers_card(
+                "res",
                 i18n::t("inspector.res_headers"),
                 &ex.response_headers,
                 p,
+                cx,
             ))
             .when(ex.response_body.truncated, |s| {
                 s.child(
@@ -1908,11 +1994,16 @@ impl JetMan {
         p: Palette,
         cx: &Context<Self>,
     ) -> Div {
-        let decoded = body.decoded_text();
-        let parsed_json: Option<serde_json::Value> = decoded
+        let decoded = if self.body_mode == BodyMode::Hex {
+            None
+        } else {
+            body.decoded_text()
+        };
+        let parsed_json = decoded
             .as_deref()
-            .and_then(|txt| serde_json::from_str::<serde_json::Value>(txt).ok());
-        let media = inspect_media(content_type, &body.bytes);
+            .filter(|_| matches!(self.body_mode, BodyMode::Pretty | BodyMode::Table))
+            .and_then(|txt| serde_json::from_str::<serde_json::Value>(txt).ok())
+            .map(Arc::new);
         let save_bytes = body.bytes.clone();
         let save_name = suggested_body_filename(path, content_type, scope);
 
@@ -1931,9 +2022,8 @@ impl JetMan {
                 }))
         };
 
-        let show_fold_controls =
-            parsed_json.is_some() && matches!(self.body_mode, BodyMode::Pretty | BodyMode::Table);
-        let collapse_val = parsed_json.clone();
+        // Never label an incomplete capture as the full JSON document.
+        let copy_json = parsed_json.as_ref().filter(|_| !body.truncated).cloned();
 
         let body_content: Div = if body.is_empty() {
             div()
@@ -1948,7 +2038,7 @@ impl JetMan {
                         div().p(px(8.)).rounded(px(p.radius.row)).bg(p.soft).child(
                             json_view::render_json_pretty(scope, val, &self.json_collapsed, p, cx),
                         )
-                    } else if let Some(ref info) = media {
+                    } else if let Some(info) = inspect_media(content_type, &body.bytes) {
                         let preview_img = match info.kind {
                             MediaKind::Png => Some(ImageFormat::Png),
                             MediaKind::Jpeg => Some(ImageFormat::Jpeg),
@@ -1969,7 +2059,8 @@ impl JetMan {
                                     .child(mono(format_bytes(body.total_len), 11.5, p.muted)),
                             )
                             .when_some(preview_img, |s, fmt| {
-                                let image = Arc::new(gpui::Image::from_bytes(fmt, body.bytes.clone()));
+                                let image =
+                                    Arc::new(gpui::Image::from_bytes(fmt, body.bytes.clone()));
                                 s.child(
                                     div()
                                         .max_h(px(260.))
@@ -1986,19 +2077,13 @@ impl JetMan {
                                 )
                             })
                             .when(preview_img.is_none(), |s| {
-                                s.child(text(
-                                    "Click Save in the toolbar above to write this file to disk or open in Preview.",
-                                    11.5,
-                                    p.muted,
-                                ))
+                                s.child(text(i18n::t("inspector.save_hint"), 11.5, p.muted))
                             })
                     } else {
                         let txt = decoded.unwrap_or_else(|| body.hex_preview(1024));
-                        div()
-                            .p(px(8.))
-                            .rounded(px(p.radius.row))
-                            .bg(p.soft)
-                            .child(mono(truncate_display(&txt, 8000), 11.5, p.ink))
+                        div().p(px(8.)).rounded(px(p.radius.row)).bg(p.soft).child(
+                            json_view::plain_preview(scope, truncate_display(&txt, 8000), p),
+                        )
                     }
                 }
                 BodyMode::Table => {
@@ -2014,17 +2099,15 @@ impl JetMan {
                 }
                 BodyMode::Raw => {
                     let txt = decoded.unwrap_or_else(|| body.hex_preview(1024));
-                    div()
-                        .p(px(8.))
-                        .rounded(px(p.radius.row))
-                        .bg(p.soft)
-                        .child(mono(truncate_display(&txt, 8000), 11.5, p.ink))
+                    div().p(px(8.)).rounded(px(p.radius.row)).bg(p.soft).child(
+                        json_view::plain_preview(scope, truncate_display(&txt, 8000), p),
+                    )
                 }
                 BodyMode::Hex => div()
                     .p(px(8.))
                     .rounded(px(p.radius.row))
                     .bg(p.soft)
-                    .child(mono(body.hex_preview(2048), 11.5, p.ink)),
+                    .child(json_view::plain_preview(scope, body.hex_preview(2048), p)),
             }
         };
 
@@ -2053,11 +2136,36 @@ impl JetMan {
                         row()
                             .gap(px(3.))
                             .flex_wrap()
-                            .when(show_fold_controls, |s| {
+                            .when_some(copy_json, |s, value| {
+                                s.child(
+                                    tool(
+                                        SharedString::from(format!("jcopy-{scope}")),
+                                        i18n::t("inspector.copy_json"),
+                                        Icon::Copy,
+                                        p,
+                                    )
+                                    .size(px(22.))
+                                    .on_click(cx.listener(
+                                        move |app, _, _, cx| {
+                                            // Format only on click. Fold markers and the viewport
+                                            // limit belong exclusively to the display.
+                                            cx.write_to_clipboard(ClipboardItem::new_string(
+                                                format!("{value:#}"),
+                                            ));
+                                            app.notify_toast(
+                                                i18n::t("inspector.json_copied"),
+                                                NoticeKind::Success,
+                                                cx,
+                                            );
+                                        },
+                                    )),
+                                )
+                            })
+                            .when_some(parsed_json, |s, value| {
                                 s.child(
                                     p.hit(
                                         SharedString::from(format!("jexp-{scope}")),
-                                        "Expand all",
+                                        i18n::t("inspector.expand"),
                                     )
                                     .h(px(22.))
                                     .px(px(6.))
@@ -2078,9 +2186,7 @@ impl JetMan {
                                     .child(text(i18n::t("inspector.collapse"), 11., p.dim))
                                     .on_click(cx.listener(
                                         move |app, _, _, cx| {
-                                            if let Some(ref v) = collapse_val {
-                                                app.collapse_all_json(v, cx);
-                                            }
+                                            app.collapse_all_json(&value, cx);
                                         },
                                     )),
                                 )
@@ -2353,7 +2459,13 @@ impl JetMan {
     }
 }
 
-pub(super) fn headers_card(title: &str, headers: &[HeaderEntry], p: Palette) -> Div {
+pub(super) fn headers_card(
+    scope: &'static str,
+    title: &str,
+    headers: &[HeaderEntry],
+    p: Palette,
+    cx: &Context<JetMan>,
+) -> Div {
     let mut c = card(p).p(px(10.)).gap(px(4.)).flex_shrink_0().child(strong(
         format!("{title} ({})", headers.len()),
         12.,
@@ -2362,20 +2474,46 @@ pub(super) fn headers_card(title: &str, headers: &[HeaderEntry], p: Palette) -> 
     if headers.is_empty() {
         c = c.child(text(i18n::t("inspector.no_headers"), 11.5, p.muted));
     } else {
-        for h in headers {
+        for (index, h) in headers.iter().enumerate() {
+            // Keep values out of element IDs, tooltips and notifications.
+            let cell = |part: &str, hint: &'static str, content: &str| {
+                let value = SharedString::from(content.to_owned());
+                let copy = value.clone();
+                p.hit(
+                    SharedString::from(format!("header-{scope}-{index}-{part}")),
+                    hint,
+                )
+                .rounded(px(p.radius.sm))
+                .py(px(2.))
+                .hover(move |s| s.bg(p.hover))
+                .tooltip(move |w, cx| Tooltip::new(hint).build(w, cx))
+                .child(if part == "name" {
+                    mono(value, 11.5, p.blue).truncate()
+                } else {
+                    mono(value, 11.5, p.ink).min_w_0().flex_1()
+                })
+                .on_click(cx.listener(move |app, event: &ClickEvent, _, cx| {
+                    if event.click_count() == 2 || matches!(event, ClickEvent::Keyboard(_)) {
+                        cx.write_to_clipboard(ClipboardItem::new_string(copy.to_string()));
+                        app.notify_toast(i18n::t("common.copied"), NoticeKind::Success, cx);
+                    }
+                }))
+            };
             c = c.child(
                 row()
                     .gap(px(8.))
-                    .py(px(2.))
                     .border_b_1()
                     .border_color(p.line.alpha(0.4))
                     .child(
-                        div()
+                        cell("name", i18n::t("inspector.copy_header_name"), &h.name)
                             .w(px(180.))
-                            .flex_shrink_0()
-                            .child(mono(h.name.clone(), 11.5, p.blue).truncate()),
+                            .flex_shrink_0(),
                     )
-                    .child(mono(h.value.clone(), 11.5, p.ink).min_w_0().flex_1()),
+                    .child(
+                        cell("value", i18n::t("inspector.copy_header_value"), &h.value)
+                            .min_w_0()
+                            .flex_1(),
+                    ),
             );
         }
     }

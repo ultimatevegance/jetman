@@ -41,10 +41,36 @@ const DEFAULT_HEIGHT: f32 = 820.;
 const MIN_WIDTH: f32 = 900.;
 const MIN_HEIGHT: f32 = 600.;
 
+fn report_shutdown(report: worker::ShutdownReport) {
+    let mut warnings = Vec::new();
+    if let Some(error) = report.proxy_error {
+        eprintln!("JetMan proxy restoration failed: {error}");
+        warnings.push(ui::i18n::t("start.quit_error"));
+    }
+    if let Some(error) = report.browser_error {
+        eprintln!("JetMan browser shutdown failed: {error}");
+        warnings.push(ui::i18n::t("start.browser_quit_error"));
+    }
+    #[cfg(target_os = "macos")]
+    if !warnings.is_empty() {
+        // The last GPUI window may already be closed. Pass localized text as
+        // data, never as an AppleScript expression or a shell command.
+        let _ = std::process::Command::new("/usr/bin/osascript")
+            .args([
+                "-e",
+                "on run argv",
+                "-e",
+                "display alert \"JetMan\" message (item 1 of argv) as warning giving up after 60",
+                "-e",
+                "end run",
+            ])
+            .arg(warnings.join("\n"))
+            .spawn();
+    }
+}
+
 fn main() -> anyhow::Result<()> {
     let root = jetman_os::app_data_dir()?;
-    // Repair any stale OS System Proxy backup left behind by an unclean kill/crash
-    let _ = SystemProxyManager::recover_stale_backup(&root);
     let sys_proxy = Arc::new(Mutex::new(SystemProxyManager::default()));
 
     // Install production panic hook: log crash diagnostics and always restore OS System Proxy
@@ -53,7 +79,7 @@ fn main() -> anyhow::Result<()> {
         let panic_sys_proxy = sys_proxy.clone();
         let prev_hook = std::panic::take_hook();
         std::panic::set_hook(Box::new(move |info| {
-            if let Ok(mut mgr) = panic_sys_proxy.lock()
+            if let Ok(mut mgr) = panic_sys_proxy.try_lock()
                 && mgr.is_active()
             {
                 let _ = mgr.disable_and_restore(&panic_root);
@@ -87,6 +113,7 @@ fn main() -> anyhow::Result<()> {
     let upstream = (!prefs.upstream_proxy.trim().is_empty()).then(|| prefs.upstream_proxy.clone());
 
     let worker = WorkerHandle::spawn(worker::WorkerStartConfig {
+        sys_proxy: sys_proxy.clone(),
         data_dir: root.clone(),
         port: prefs.proxy_port,
         allow_lan: prefs.allow_lan,
@@ -113,16 +140,11 @@ fn main() -> anyhow::Result<()> {
         ui::install(&prefs, cx);
 
         let shutdown_cell = worker_cell.clone();
-        let quit_sys_proxy = sys_proxy.clone();
-        let quit_root = root.clone();
         cx.on_app_quit(move |_| {
-            if let Ok(mut mgr) = quit_sys_proxy.lock()
-                && mgr.is_active()
-            {
-                let _ = mgr.disable_and_restore(&quit_root);
-            }
-            if let Some(mut w) = shutdown_cell.borrow_mut().take() {
-                w.shutdown();
+            // The worker restores before closing its listener. An unsuccessful
+            // restore keeps the backup for the recovery controls on next launch.
+            if let Some(w) = shutdown_cell.borrow_mut().take() {
+                report_shutdown(w.shutdown());
             }
             async {}
         })
@@ -148,7 +170,6 @@ fn main() -> anyhow::Result<()> {
         let rules_for_window = rules.clone();
         let root_for_window = root.clone();
         let worker_ref = worker_cell.clone();
-        let sys_proxy_for_window = sys_proxy.clone();
 
         let opening = gpui_kit::open_window(options, cx, move |window, cx| {
             let guard = worker_ref.borrow();
@@ -159,7 +180,6 @@ fn main() -> anyhow::Result<()> {
                     prefs_for_window,
                     rules_for_window,
                     handle,
-                    sys_proxy_for_window,
                     window,
                     cx,
                 )

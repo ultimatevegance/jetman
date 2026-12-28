@@ -10,6 +10,7 @@ use hyper::{
 use hyper_util::rt::{TokioExecutor, TokioIo};
 use jetman_core::{BodyData, HeaderEntry, HttpExchange, ProtocolKind, TimingMetrics};
 use jiff::Timestamp;
+use percent_encoding::percent_decode_str;
 use rustls::{ClientConfig, RootCertStore};
 use rustls_pki_types::ServerName;
 use std::{
@@ -18,7 +19,7 @@ use std::{
     time::{Duration, Instant},
 };
 use tokio::{
-    io::{AsyncBufReadExt, AsyncReadExt, AsyncWriteExt, BufReader},
+    io::{AsyncBufReadExt, AsyncRead, AsyncReadExt, AsyncWrite, AsyncWriteExt, BufReader},
     net::{TcpStream, lookup_host},
     sync::{Mutex, Semaphore},
     time::timeout,
@@ -26,6 +27,118 @@ use tokio::{
 use tokio_rustls::TlsConnector;
 use url::Url;
 use uuid::Uuid;
+
+/// Resolve the port once, including defaults normalized away by the URL parser.
+/// Keep credentials out of diagnostics, traffic records and the status bar.
+#[derive(PartialEq, Eq)]
+pub struct ProxyEndpoint {
+    url: Url,
+    port: u16,
+}
+
+impl ProxyEndpoint {
+    pub fn parse(raw: &str) -> Result<Self> {
+        let raw = raw.trim();
+        let url = if raw.contains("://") {
+            Url::parse(raw)
+        } else {
+            Url::parse(&format!("http://{raw}"))
+        }
+        .context("invalid upstream proxy address")?;
+        let port = match url.scheme() {
+            "http" | "https" => url.port_or_known_default().context("missing proxy port")?,
+            "socks5" | "socks5h" | "socks" => url.port().unwrap_or(1080),
+            _ => return Err(anyhow!("unsupported upstream proxy scheme")),
+        };
+        anyhow::ensure!(
+            port != 0
+                && url.has_host()
+                && matches!(url.path(), "" | "/")
+                && url.query().is_none()
+                && url.fragment().is_none(),
+            "invalid upstream proxy address"
+        );
+        Ok(Self { url, port })
+    }
+
+    pub fn for_listener(raw: &str, listener_port: u16) -> Result<Self> {
+        let proxy = Self::parse(raw)?;
+        // A host may be an alias for one of the machine's LAN addresses.
+        anyhow::ensure!(
+            proxy.port != listener_port,
+            "upstream conflicts with listener"
+        );
+        Ok(proxy)
+    }
+
+    pub fn label(&self) -> String {
+        format!(
+            "{}://{}:{}",
+            self.url.scheme(),
+            self.url.host_str().unwrap_or_default(),
+            self.port
+        )
+    }
+
+    fn is_http(&self) -> bool {
+        matches!(self.url.scheme(), "http" | "https")
+    }
+
+    fn credentials(&self) -> Result<Option<(String, String)>> {
+        if self.url.username().is_empty() && self.url.password().is_none() {
+            return Ok(None);
+        }
+        Ok(Some((
+            percent_decode_str(self.url.username())
+                .decode_utf8()?
+                .into_owned(),
+            percent_decode_str(self.url.password().unwrap_or_default())
+                .decode_utf8()?
+                .into_owned(),
+        )))
+    }
+
+    fn authorization(&self) -> Result<Option<String>> {
+        Ok(self.credentials()?.map(|(user, password)| {
+            let token =
+                base64::engine::general_purpose::STANDARD.encode(format!("{user}:{password}"));
+            format!("Basic {token}")
+        }))
+    }
+
+    async fn connect(&self) -> Result<(Box<dyn UpstreamIo>, Option<f64>, f64)> {
+        let host = self
+            .url
+            .host_str()
+            .context("missing upstream host")?
+            .trim_matches(['[', ']']);
+        let (stream, dns, tcp) = connect_tcp_timed(host, self.port).await?;
+        if self.url.scheme() != "https" {
+            return Ok((Box::new(stream), dns, tcp));
+        }
+        // Authenticate the proxy itself before sending any credentials or CONNECT.
+        let started = Instant::now();
+        let name = ServerName::try_from(host.to_owned())?;
+        let connector = TlsConnector::from(tls_client_config(false));
+        let secure = timeout(Duration::from_secs(15), connector.connect(name, stream))
+            .await
+            .context("upstream proxy TLS timeout")??;
+        Ok((
+            Box::new(secure),
+            dns,
+            tcp + started.elapsed().as_secs_f64() * 1000.,
+        ))
+    }
+}
+
+pub trait UpstreamIo: AsyncRead + AsyncWrite + Send + Unpin {}
+impl<T: AsyncRead + AsyncWrite + Send + Unpin> UpstreamIo for T {}
+
+pub fn upstream_label(upstream: Option<&str>) -> Option<String> {
+    upstream
+        .and_then(|raw| ProxyEndpoint::parse(raw).ok())
+        .map(|proxy| proxy.label())
+}
 
 #[derive(Debug, Clone)]
 pub struct ComposeRequest {
@@ -242,6 +355,7 @@ pub fn normalize_accept_encoding(raw: &str) -> String {
 /// Resolves DNS explicitly (when not an IP literal) and connects TCP, returning
 /// `(stream, dns_ms, tcp_connect_ms)`.
 async fn connect_tcp_timed(host: &str, port: u16) -> Result<(TcpStream, Option<f64>, f64)> {
+    let host = host.trim_matches(['[', ']']);
     let (addr, dns_ms) = if let Ok(ip) = host.parse::<IpAddr>() {
         (std::net::SocketAddr::new(ip, port), None)
     } else {
@@ -268,7 +382,7 @@ async fn connect_tcp_timed(host: &str, port: u16) -> Result<(TcpStream, Option<f
 
 /// Performs an RFC 1928 SOCKS5 CONNECT handshake (with optional RFC 1929 username/password auth).
 async fn socks5_handshake(
-    stream: &mut TcpStream,
+    stream: &mut dyn UpstreamIo,
     target_host: &str,
     target_port: u16,
     auth: Option<(&str, &str)>,
@@ -368,84 +482,91 @@ async fn socks5_handshake(
     Ok(())
 }
 
-/// Opens a TCP tunnel to `(target_host, target_port)` directly, via an HTTP CONNECT proxy
-/// (with optional Basic auth), or via a SOCKS5/SOCKS5h proxy (with optional user/pass auth).
-/// Returns `(stream, dns_ms, connect_ms)`.
+/// Opens a direct, HTTP CONNECT or SOCKS tunnel. The proxy may itself be over TLS.
 pub async fn connect_upstream_tcp(
     target_host: &str,
     target_port: u16,
     upstream_proxy: Option<&str>,
-) -> Result<(TcpStream, Option<f64>, f64)> {
-    if let Some(proxy_raw) = upstream_proxy
-        && !proxy_raw.trim().is_empty()
-    {
-        let proxy_url = Url::parse(proxy_raw.trim())
-            .or_else(|_| Url::parse(&format!("http://{}", proxy_raw.trim())))
-            .with_context(|| format!("invalid upstream proxy `{proxy_raw}`"))?;
-        let scheme = proxy_url.scheme().to_ascii_lowercase();
-        let phost = proxy_url
-            .host_str()
-            .ok_or_else(|| anyhow!("upstream proxy missing host"))?;
-        let is_socks5 = scheme == "socks5" || scheme == "socks5h" || scheme == "socks";
-        let default_port = if is_socks5 { 1080 } else { 7890 };
-        let pport = proxy_url.port().unwrap_or(default_port);
+) -> Result<(Box<dyn UpstreamIo>, Option<f64>, f64)> {
+    let proxy = upstream_proxy
+        .filter(|s| !s.trim().is_empty())
+        .map(ProxyEndpoint::parse)
+        .transpose()?;
+    connect_tunnel(target_host, target_port, proxy.as_ref()).await
+}
 
-        let (mut stream, dns_ms, tcp_ms) = connect_tcp_timed(phost, pport).await?;
-        let handshake_t0 = Instant::now();
-
-        let auth_pair = if !proxy_url.username().is_empty() {
-            Some((
-                proxy_url.username(),
-                proxy_url.password().unwrap_or_default(),
-            ))
-        } else {
-            None
-        };
-
-        if is_socks5 {
-            timeout(
-                Duration::from_secs(15),
-                socks5_handshake(&mut stream, target_host, target_port, auth_pair),
-            )
-            .await
-            .context("SOCKS5 handshake timeout")??;
-        } else {
-            let auth_hdr = auth_pair
-                .map(|(u, p)| {
-                    let token =
-                        base64::engine::general_purpose::STANDARD.encode(format!("{u}:{p}"));
-                    format!("Proxy-Authorization: Basic {token}\r\n")
-                })
-                .unwrap_or_default();
-            let connect_req = format!(
-                "CONNECT {target_host}:{target_port} HTTP/1.1\r\nHost: {target_host}:{target_port}\r\n{auth_hdr}Proxy-Connection: Keep-Alive\r\n\r\n"
-            );
-            stream.write_all(connect_req.as_bytes()).await?;
-            let mut reader = BufReader::new(&mut stream);
-            let mut status_line = String::new();
-            timeout(Duration::from_secs(15), reader.read_line(&mut status_line))
-                .await
-                .context("upstream proxy CONNECT timeout")??;
-            if !status_line.contains(" 200") {
-                return Err(anyhow!(
-                    "upstream proxy rejected CONNECT: {}",
-                    status_line.trim()
-                ));
-            }
-            loop {
-                let mut line = String::new();
-                let n = reader.read_line(&mut line).await?;
-                if n == 0 || line == "\r\n" || line == "\n" {
-                    break;
-                }
-            }
-        }
-
-        let total_connect_ms = tcp_ms + handshake_t0.elapsed().as_secs_f64() * 1000.0;
-        return Ok((stream, dns_ms, total_connect_ms));
+async fn connect_tunnel(
+    target_host: &str,
+    target_port: u16,
+    proxy: Option<&ProxyEndpoint>,
+) -> Result<(Box<dyn UpstreamIo>, Option<f64>, f64)> {
+    let Some(proxy) = proxy else {
+        let (stream, dns, tcp) = connect_tcp_timed(target_host, target_port).await?;
+        return Ok((Box::new(stream), dns, tcp));
+    };
+    let (mut stream, dns, tcp) = proxy.connect().await?;
+    let start = Instant::now();
+    if proxy.is_http() {
+        stream = timeout(
+            Duration::from_secs(15),
+            http_tunnel(stream, proxy, target_host, target_port),
+        )
+        .await
+        .context("upstream proxy CONNECT timeout")??;
+    } else {
+        let auth = proxy.credentials()?;
+        let pair = auth.as_ref().map(|(u, p)| (u.as_str(), p.as_str()));
+        timeout(
+            Duration::from_secs(15),
+            socks5_handshake(&mut *stream, target_host, target_port, pair),
+        )
+        .await
+        .context("SOCKS5 handshake timeout")??;
     }
+    Ok((stream, dns, tcp + start.elapsed().as_secs_f64() * 1000.))
+}
 
-    connect_tcp_timed(target_host, target_port).await
+async fn http_tunnel(
+    mut stream: Box<dyn UpstreamIo>,
+    proxy: &ProxyEndpoint,
+    host: &str,
+    port: u16,
+) -> Result<Box<dyn UpstreamIo>> {
+    let auth = proxy
+        .authorization()?
+        .map(|value| format!("Proxy-Authorization: {value}\r\n"))
+        .unwrap_or_default();
+    let authority = if host.parse::<std::net::Ipv6Addr>().is_ok() {
+        format!("[{host}]:{port}")
+    } else {
+        format!("{host}:{port}")
+    };
+    let request = format!("CONNECT {authority} HTTP/1.1\r\nHost: {authority}\r\n{auth}\r\n");
+    stream.write_all(request.as_bytes()).await?;
+    stream.flush().await?;
+    // Keep the buffered reader when the proxy sends tunnel bytes alongside its response.
+    let mut reader = BufReader::new(stream);
+    let mut limited = (&mut reader).take(64 * 1024);
+    let mut line = String::new();
+    limited.read_line(&mut line).await?;
+    let status = line
+        .split_ascii_whitespace()
+        .nth(1)
+        .and_then(|s| s.parse::<u16>().ok());
+    anyhow::ensure!(
+        matches!(status, Some(200..=299)),
+        "upstream proxy rejected CONNECT"
+    );
+    loop {
+        line.clear();
+        anyhow::ensure!(
+            limited.read_line(&mut line).await? > 0,
+            "incomplete CONNECT response"
+        );
+        if line == "\r\n" || line == "\n" {
+            return Ok(Box::new(reader));
+        }
+    }
 }
 
 fn build_upstream_request(
@@ -455,6 +576,7 @@ fn build_upstream_request(
     body: Vec<u8>,
     use_h2: bool,
     preserve_upgrade: bool,
+    forward_proxy: Option<&ProxyEndpoint>,
 ) -> Result<Request<Full<Bytes>>> {
     let is_https =
         url.scheme().eq_ignore_ascii_case("https") || url.scheme().eq_ignore_ascii_case("wss");
@@ -466,7 +588,7 @@ fn build_upstream_request(
         Some(q) => format!("{}?{q}", url.path()),
         None => url.path().to_string(),
     };
-    let uri = if use_h2 {
+    let uri = if use_h2 || forward_proxy.is_some() {
         let authority = if (is_https && port == 443) || (!is_https && port == 80) {
             host.to_string()
         } else {
@@ -490,6 +612,8 @@ fn build_upstream_request(
     for h in headers {
         let lower = h.name.to_ascii_lowercase();
         if lower == "proxy-connection"
+            || lower == "proxy-authorization"
+            || (forward_proxy.is_some() && lower == "host")
             || lower == "transfer-encoding"
             || lower == "content-length"
             || lower == "keep-alive"
@@ -526,6 +650,11 @@ fn build_upstream_request(
     if !body.is_empty() {
         req_builder = req_builder.header("content-length", body.len().to_string());
     }
+    if let Some(proxy) = forward_proxy
+        && let Some(auth) = proxy.authorization()?
+    {
+        req_builder = req_builder.header("proxy-authorization", auth);
+    }
     Ok(req_builder.body(Full::new(Bytes::from(body)))?)
 }
 
@@ -550,13 +679,24 @@ pub async fn open_upstream_http(
         .port_or_known_default()
         .unwrap_or(if is_https { 443 } else { 80 });
 
-    let (tcp, dns_ms, connect_ms) = connect_upstream_tcp(&host, port, upstream_proxy).await?;
+    let proxy = upstream_proxy
+        .filter(|s| !s.trim().is_empty())
+        .map(ProxyEndpoint::parse)
+        .transpose()?;
+    // Standard forward proxies accept absolute-form HTTP requests and may disallow
+    // CONNECT to cleartext ports. Use a tunnel only for TLS or SOCKS.
+    let forward_proxy = proxy.as_ref().filter(|p| !is_https && p.is_http());
+    let (tcp, dns_ms, connect_ms) = if let Some(proxy) = forward_proxy {
+        proxy.connect().await?
+    } else {
+        connect_tunnel(&host, port, proxy.as_ref()).await?
+    };
 
     let (response, protocol, tls_ms, ttfb_ms) = if is_https {
         let tls_t0 = Instant::now();
         let allow_h2 = !preserve_upgrade;
         let connector = TlsConnector::from(tls_client_config(allow_h2));
-        let server_name = ServerName::try_from(host.clone())
+        let server_name = ServerName::try_from(host.trim_matches(['[', ']']).to_owned())
             .map_err(|_| anyhow!("invalid TLS server name: {host}"))?;
         let tls_stream = timeout(Duration::from_secs(15), connector.connect(server_name, tcp))
             .await
@@ -567,7 +707,7 @@ pub async fn open_upstream_http(
 
         let io = TokioIo::new(tls_stream);
         if negotiated_h2 {
-            let req = build_upstream_request(method, url, headers, body, true, false)?;
+            let req = build_upstream_request(method, url, headers, body, true, false, None)?;
             let (mut sender, conn) = http2::handshake(TokioExecutor::new(), io).await?;
             tokio::spawn(async move {
                 let _ = conn.await;
@@ -579,7 +719,8 @@ pub async fn open_upstream_http(
             let ttfb_ms = req_t0.elapsed().as_secs_f64() * 1000.0;
             (res, ProtocolKind::Http2, Some(tls_ms), ttfb_ms)
         } else {
-            let req = build_upstream_request(method, url, headers, body, false, preserve_upgrade)?;
+            let req =
+                build_upstream_request(method, url, headers, body, false, preserve_upgrade, None)?;
             let (mut sender, conn) = http1::handshake(io).await?;
             tokio::spawn(async move {
                 let _ = conn.with_upgrades().await;
@@ -592,7 +733,15 @@ pub async fn open_upstream_http(
             (res, ProtocolKind::Http1, Some(tls_ms), ttfb_ms)
         }
     } else {
-        let req = build_upstream_request(method, url, headers, body, false, preserve_upgrade)?;
+        let req = build_upstream_request(
+            method,
+            url,
+            headers,
+            body,
+            false,
+            preserve_upgrade,
+            forward_proxy,
+        )?;
         let io = TokioIo::new(tcp);
         let (mut sender, conn) = http1::handshake(io).await?;
         tokio::spawn(async move {
@@ -694,7 +843,7 @@ pub async fn execute_compose(id: u64, req: ComposeRequest) -> HttpExchange {
             ws_frames: vec![],
             timing: TimingMetrics::default(),
             mutations: vec![],
-            upstream: req.upstream_proxy,
+            upstream: upstream_label(req.upstream_proxy.as_deref()),
             error: Some("Invalid URL".into()),
             completed: true,
         };
@@ -757,7 +906,7 @@ pub async fn execute_compose(id: u64, req: ComposeRequest) -> HttpExchange {
                 ws_frames: vec![],
                 timing: resp.timing,
                 mutations: vec![],
-                upstream: req.upstream_proxy,
+                upstream: upstream_label(req.upstream_proxy.as_deref()),
                 error: None,
                 completed: true,
             }
@@ -784,7 +933,7 @@ pub async fn execute_compose(id: u64, req: ComposeRequest) -> HttpExchange {
             ws_frames: vec![],
             timing: TimingMetrics::default(),
             mutations: vec![],
-            upstream: req.upstream_proxy,
+            upstream: upstream_label(req.upstream_proxy.as_deref()),
             error: Some(err.to_string()),
             completed: true,
         },
@@ -795,6 +944,95 @@ pub async fn execute_compose(id: u64, req: ComposeRequest) -> HttpExchange {
 mod tests {
     use super::*;
     use tokio::net::TcpListener;
+
+    #[test]
+    fn upstream_ports_match_the_transport_and_labels_omit_credentials() {
+        for (raw, expected) in [
+            ("127.0.0.1:7890", "http://127.0.0.1:7890"),
+            ("http://dev:pass@localhost:80", "http://localhost:80"),
+            ("https://[::1]", "https://[::1]:443"),
+            ("socks5h://localhost", "socks5h://localhost:1080"),
+        ] {
+            let endpoint = ProxyEndpoint::parse(raw).unwrap();
+            assert_eq!(endpoint.label(), expected);
+            assert!(ProxyEndpoint::for_listener(raw, endpoint.port).is_err());
+        }
+        for raw in [
+            "",
+            "http://",
+            "://",
+            "127.0.0.1:0",
+            "ftp://example.test",
+            "http://a/path",
+        ] {
+            assert!(ProxyEndpoint::parse(raw).is_err(), "{raw}");
+        }
+    }
+
+    async fn read_headers(stream: &mut TcpStream) -> String {
+        let mut reader = BufReader::new(stream);
+        let mut headers = String::new();
+        while !headers.ends_with("\r\n\r\n") {
+            assert_ne!(reader.read_line(&mut headers).await.unwrap(), 0);
+        }
+        headers
+    }
+
+    #[tokio::test]
+    async fn http_proxy_receives_absolute_uri_and_only_its_own_auth() {
+        let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
+        let address = listener.local_addr().unwrap();
+        let task = tokio::spawn(async move {
+            let (mut stream, _) = listener.accept().await.unwrap();
+            let headers = read_headers(&mut stream).await;
+            stream
+                .write_all(b"HTTP/1.1 204 No Content\r\nConnection: close\r\n\r\n")
+                .await
+                .unwrap();
+            headers
+        });
+        let url = Url::parse("http://example.test:8080/hello?q=a%20b").unwrap();
+        let headers = [
+            HeaderEntry::new("Host", "previous.test"),
+            HeaderEntry::new("Proxy-Authorization", "Basic client-secret"),
+        ];
+        let proxy = format!("http://dev:p%40ss@{address}");
+        let result = open_upstream_http("GET", &url, &headers, vec![], Some(&proxy), false)
+            .await
+            .unwrap();
+        assert_eq!(result.status, 204);
+        let wire = task.await.unwrap();
+        assert!(wire.starts_with("GET http://example.test:8080/hello?q=a%20b HTTP/1.1\r\n"));
+        assert!(wire.contains("host: example.test:8080\r\n"));
+        assert!(wire.contains("proxy-authorization: Basic ZGV2OnBAc3M=\r\n"));
+        assert!(!wire.contains("client-secret") && !wire.contains("previous.test"));
+        let direct =
+            build_upstream_request("GET", &url, &headers, vec![], false, false, None).unwrap();
+        assert!(!direct.headers().contains_key("proxy-authorization"));
+        assert_eq!(direct.uri(), "/hello?q=a%20b");
+    }
+
+    #[tokio::test]
+    async fn http_connect_preserves_the_first_bytes_of_the_tunnel() {
+        let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
+        let proxy = listener.local_addr().unwrap().to_string();
+        let task = tokio::spawn(async move {
+            let (mut stream, _) = listener.accept().await.unwrap();
+            let headers = read_headers(&mut stream).await;
+            assert!(headers.starts_with("CONNECT example.test:443 HTTP/1.1\r\n"));
+            stream
+                .write_all(b"HTTP/1.1 200 Connection established\r\n\r\nhello")
+                .await
+                .unwrap();
+        });
+        let (mut tunnel, ..) = connect_upstream_tcp("example.test", 443, Some(&proxy))
+            .await
+            .unwrap();
+        let mut bytes = [0; 5];
+        tunnel.read_exact(&mut bytes).await.unwrap();
+        assert_eq!(&bytes, b"hello");
+        task.await.unwrap();
+    }
 
     #[test]
     fn normalizes_accept_encoding_to_supported_codecs() {

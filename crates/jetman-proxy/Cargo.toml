@@ -21,6 +21,7 @@ jetman-core = { path = "../jetman-core" }
 jetman-os = { path = "../jetman-os" }
 jetman-rules = { path = "../jetman-rules" }
 jiff.workspace = true
+percent-encoding.workspace = true
 rcgen.workspace = true
 rustls.workspace = true
 rustls-pki-types.workspace = true

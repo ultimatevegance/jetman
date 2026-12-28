@@ -6,19 +6,11 @@ thread_local! {
     static ACTIVE: Cell<&'static Language> = const { Cell::new(ENGLISH) };
 }
 
-/// Activates the locale from `JETMAN_LANG` override, user preference, or OS locale.
-pub fn activate(preference: &str, cx: &mut App) {
-    let env_override = std::env::var("JETMAN_LANG").ok();
-    let lang = if let Some(ref tag) = env_override
-        && !tag.trim().is_empty()
-    {
-        resolve(tag, std::iter::empty::<&str>())
-    } else {
-        resolve(preference, sys_locale::get_locales())
-    };
+/// An explicit settings choice always supersedes the launch language.
+pub fn activate(preference: &str, _cx: &mut App) {
+    let lang = resolve(preference, sys_locale::get_locales());
     ACTIVE.set(lang);
     gpui_kit::component::set_locale(lang.tag);
-    let _ = cx;
 }
 
 pub fn active_tag() -> &'static str {

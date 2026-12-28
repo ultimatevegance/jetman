@@ -16,10 +16,11 @@ import subprocess
 import sys
 import tempfile
 import threading
+import time
 
 
 @contextlib.contextmanager
-def launch(binary, archive=None):
+def launch(binary, archive=None, *, fresh=False, broken_backup=False):
     with tempfile.TemporaryDirectory(prefix="jetman-smoke-") as home:
         profile = Path(home) / "Library/Application Support/app.justus.JetMan"
         profile.mkdir(parents=True)
@@ -27,14 +28,19 @@ def launch(binary, archive=None):
             sock.bind(("127.0.0.1", 0))
             port = sock.getsockname()[1]
         prefs = {"proxy_port": port, "restore_session": archive is not None,
-                 "allow_lan": False, "mcp_enabled": False}
+                 "allow_lan": False, "mcp_enabled": False, "inspector_height": 430}
         if archive is not None:
             (profile / "session.jman.json").write_text(json.dumps(archive))
+        if broken_backup:
+            # Invalid JSON cannot request an OS write, even during automatic recovery.
+            (profile / "system_proxy_backup.json").write_text("{")
         (profile / "preferences.json").write_text(json.dumps(prefs))
         env = dict(os.environ, HOME=home, GPUI_KIT_DRIVER="stdin",
                    GPUI_KIT_DRIVER_SIZE="1280x820", JETMAN_LANG="en",
-                   JETMAN_DEMO="1" if archive is None else "0", JETMAN_PAGE="traffic",
+                   JETMAN_DEMO="1" if archive is None and not fresh else "0", JETMAN_PAGE="traffic",
                    JETMAN_INSPECTOR_TAB="overview")
+        if fresh:
+            env.pop("JETMAN_PAGE", None)
         with subprocess.Popen([binary], env=env, stdin=subprocess.PIPE,
                               stdout=subprocess.PIPE, text=True) as app:
             def send(command):
@@ -59,6 +65,127 @@ def launch(binary, archive=None):
             finally:
                 if app.poll() is None:
                     app.kill()
+
+
+def exercise_pending_recovery(binary):
+    """A prior capture may still depend on a proxy that isn't available yet."""
+    with launch(binary, fresh=True, broken_backup=True) as (send, port):
+        def wait_for(name):
+            deadline = time.monotonic() + 8
+            while time.monotonic() < deadline:
+                found = send(f"find id:{name}")["elements"]
+                if found:
+                    return found[0]
+                send("frame 3")
+            raise TimeoutError(f"Expected {name} to appear")
+
+        def verify_blocked():
+            wait_for("start-recover")
+            assert not send("find id:start-system")["elements"]
+            with socket.socket() as probe:
+                probe.settimeout(2)
+                assert probe.connect_ex(("127.0.0.1", port)) != 0
+
+        verify_blocked()
+        send("click id:start-recover")
+        verify_blocked()
+        send("click id:record-toggle")
+        assert wait_for("record-toggle")["label"] == "Paused"
+        send("click id:start-archive")
+        assert wait_for("start-archive")["label"] == "Confirm and archive"
+        verify_blocked()
+        if subprocess.run(["pgrep", "-ix", "jetman"], capture_output=True).stdout.count(b"\n") > 1:
+            print("PASS: pending recovery blocks capture (archive skipped with another JetMan open)")
+            return
+        send("click id:start-archive")
+        wait_for("start-test")
+        assert not send("find id:start-recover")["elements"]
+        assert wait_for("record-toggle")["label"] == "Paused"
+        with contextlib.closing(http.client.HTTPConnection("127.0.0.1", port, timeout=3)) as client:
+            client.request("GET", "http://jetman.test/jetman-check")
+            assert client.getresponse().status == 503, "Listener unexpectedly started recording"
+        send("click id:start-test")
+        wait_for("fold-res-$")
+        assert len(send("find role:row")["elements"]) == 1
+        print("PASS: recovery blocks capture until resolved and keeps recording paused on restart")
+
+
+def exercise_start(binary):
+    """Follow the first-run guide without changing the OS or the clipboard."""
+    with launch(binary, fresh=True) as (send, _):
+        def element(name):
+            found = send(f"find id:{name}")["elements"]
+            assert len(found) == 1, (name, len(found))
+            return found[0]
+
+        def wait_for(name):
+            deadline = time.monotonic() + 8
+            while not send(f"find id:{name}")["elements"]:
+                if time.monotonic() >= deadline:
+                    raise TimeoutError(f"Expected {name} to appear")
+                send("frame 3")
+            return element(name)
+
+        assert element("nav-start")["selected"]
+        assert element("start-desktop")["selected"]
+        assert not send("find id:start-browser")["elements"]
+        send("click id:start-mobile")
+        element("mobile-traffic")
+        assert element("mobile-physical")["selected"]
+        assert element("mobile-ios")["selected"]
+        send("click id:mobile-simulator")
+        element("copy-virtual-check")
+        send("click id:mobile-https")
+        element("copy-sim-cmd")
+        send("click id:mobile-android")
+        element("copy-adb-cmd")
+        send("click id:mobile-https")
+        element("copy-download")
+        assert not send("find id:copy-portal-url")["elements"]
+        send("click id:mobile-physical")
+        assert element("mobile-android")["selected"]
+        element("toggle-allow-lan")
+        assert not send("find id:copy-download")["elements"]
+        send("click id:nav-start")
+        send("click id:start-tls")
+        element("ca-toggle-tls")
+        send("click id:settings-sec-4")
+        # JETMAN_LANG selects the launch locale only. All choices must still
+        # change the live UI, including during an explicitly localized launch.
+        for tag, label in [("zh-CN", "开始抓包"), ("zh-TW", "開始擷取"),
+                           ("ja", "キャプチャを開始"), ("ko", "캡처 시작"),
+                           ("system", None), ("en", "Start capture")]:
+            send(f"click id:lang-{tag}")
+            assert element(f"lang-{tag}")["selected"]
+            if label:
+                assert element("nav-start")["label"] == label
+        print("PASS: physical and simulated device guides and live language switching")
+        send("click id:nav-start")
+        send("click id:record-toggle")
+        assert element("record-toggle")["label"] == "Paused"
+        send("click id:start-test")
+        fold = wait_for("fold-res-$")["bounds"]
+        assert element("record-toggle")["label"] == "Recording"
+        assert element("itab-Response")["selected"]
+        rows = send("find role:row")["elements"]
+        assert len(rows) == 1 and rows[0]["selected"]
+        assert rows[0]["label"] == "GET jetman.test/jetman-check · 200 · HTTP/1.1"
+        element("header-res-0-name")
+        element("header-res-0-value")
+        print("PASS: first launch, guided setup and a real local check while paused")
+
+        # Select parts of two lines, then every visible line. The accessibility
+        # value is a byte count, so neither the test nor the logs need the body.
+        x, y = int(fold["x"]), int(fold["y"])
+        send(f"drag {x+30} {y+28} {x+132} {y+50} steps=10")
+        selected = int(element("pretty-text-res")["value"])
+        assert 18 < selected < 57, selected
+        send("key cmd-a")
+        assert element("pretty-text-res")["value"] == "57"
+        send("click id:fold-res-$")
+        assert element("pretty-text-res")["value"] == "0"
+        send("click id:fold-res-$")
+        print("PASS: Pretty cross-line mouse selection, select all and fold reset")
 
 
 def exercise(send, port):
@@ -134,13 +261,26 @@ def exercise(send, port):
     count(1)
     click("filter-clear-all")
     click("pin-host-api.shop.dev")
+    assert element("df-pinned")["bounds"]["y"] < element("host-sel-api.shop.dev")["bounds"]["y"]
+    assert element("host-sel-api.shop.dev")["bounds"]["y"] < element("tmode-Domains")["bounds"]["y"]
     click("df-pinned")
     count(3)
     click("tmode-Apps")
     click("app-sel-Chrome")
     count(1)
     click("filter-clear-all")
+    click("pin-app-Chrome")
     click("tmode-Domains")
+    for name in ("app-sel-Chrome", "host-sel-api.shop.dev"):
+        assert element(name)["bounds"]["y"] < element("tmode-Apps")["bounds"]["y"]
+    click("df-pinned")
+    click("pin-app-Chrome")
+    count(3)
+    click("pin-host-api.shop.dev")
+    count(7)
+    assert not send("find id:df-pinned")["elements"]
+    assert element("host-sel-api.shop.dev")["bounds"]["y"] > element("tmode-Domains")["bounds"]["y"]
+    print("PASS: pinned hosts and apps share one separate section above both tabs")
     print("PASS: menus, search, sort, tree, selection, empty state and Compose")
 
     # A hidden overlay scrollbar used to steal clicks from the empty header.
@@ -375,6 +515,8 @@ if __name__ == "__main__":
         sys.exit("Run on macOS with Python assertions enabled.")
     root = Path(__file__).resolve().parent.parent
     binary = root / "target/debug/jetman"
+    exercise_pending_recovery(binary)
+    exercise_start(binary)
     with launch(binary) as driver:
         exercise(*driver)
     exercise_restore(binary)
